@@ -1,0 +1,21 @@
+# Development Kit roles bundled with this repository.
+[agents.wsdev-lead]
+config_file = "agents/wsdev-lead.toml"
+
+[agents.ui-slicing-lead]
+config_file = "agents/ui-slicing-lead.toml"
+
+[agents.database-design-lead]
+config_file = "agents/database-design-lead.toml"
+
+[agents.api-contract-lead]
+config_file = "agents/api-contract-lead.toml"
+
+[agents.technical-plan-lead]
+config_file = "agents/technical-plan-lead.toml"
+
+[agents.api-implementation-lead]
+config_file = "agents/api-implementation-lead.toml"
+
+[agents.ui-integration-lead]
+config_file = "agents/ui-integration-lead.toml"

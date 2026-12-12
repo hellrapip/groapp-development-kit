@@ -1,0 +1,6 @@
+.env
+.env.*
+!.env.example
+**/*-session-notes.local.md
+development-kit/features/**
+!development-kit/features/README.md
