@@ -460,21 +460,21 @@ def load_manifest(path: Path) -> dict[str, Any]:
     # one relevant ID; unrelated IDs are not forced into a Cartesian product.
     for task in tasks:
         refs = task["refs"]
-        link_checks: list[tuple[str, list[str], list[str]]] = []
+        link_checks: list[tuple[str, list[str]]] = []
         if refs["REQ"]:
             link_checks.extend(
-                [(ui, ["REQ"], refs["REQ"]) for ui in refs["UI"]]
-                + [(db, ["REQ"], refs["REQ"]) for db in refs["DB"]]
-                + [(api, ["REQ"], refs["REQ"]) for api in refs["API"]]
+                [(ui, refs["REQ"]) for ui in refs["UI"]]
+                + [(db, refs["REQ"]) for db in refs["DB"]]
+                + [(api, refs["REQ"]) for api in refs["API"]]
             )
         if refs["UI"]:
             link_checks.extend(
-                [(db, ["UI"], refs["UI"]) for db in refs["DB"]]
-                + [(api, ["UI"], refs["UI"]) for api in refs["API"]]
+                [(db, refs["UI"]) for db in refs["DB"]]
+                + [(api, refs["UI"]) for api in refs["API"]]
             )
         if refs["DB"]:
-            link_checks.extend((api, ["DB"], refs["DB"]) for api in refs["API"])
-        for source, kinds, targets in link_checks:
+            link_checks.extend((api, refs["DB"]) for api in refs["API"])
+        for source, targets in link_checks:
             if not any((source, target) in links for target in targets):
                 errors.append(
                     f"{task['id']} reference {source} has no explicit relationship link to task refs {targets}"
@@ -745,7 +745,7 @@ def build_readiness(manifest: dict[str, Any], phase_filter: int | None = None) -
         if task["status"] == "in_progress":
             readiness = "in_progress"
         else:
-        readiness = "ready" if not reasons else "blocked"
+            readiness = "ready" if not reasons else "blocked"
         if task["status"] == "complete" and not reasons:
             readiness = "complete"
         record = {

@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -21,6 +23,40 @@ jobs:
         run: python development-kit/workflow.py validate
       - name: Pass the completed analysis task gate
         run: python development-kit/workflow.py gate TASK-WSDEV-01
+      - name: Evaluate required checks before completion
+        run: |
+          python - <<'PY'
+          import copy
+          import json
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          repo = Path.cwd()
+          feature_dir = repo / "development-kit" / "feature"
+          manifest = json.loads((feature_dir / "workflow.json").read_text(encoding="utf-8"))
+          task = copy.deepcopy(manifest["tasks"][0])
+          task.update({
+              "id": "TASK-GATE-01",
+              "summary": "Synthetic check-evidence gate scenario.",
+              "status": "in_progress",
+              "required_checks": ["test"],
+              "checks": [{"kind": "test", "status": "passed", "evidence": ["01-wsdev.md"]}],
+          })
+          manifest["tasks"].append(task)
+          with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json", prefix="workflow-gate-", dir=feature_dir, delete=False) as handle:
+              json.dump(manifest, handle)
+              path = Path(handle.name)
+          try:
+              result = subprocess.run([sys.executable, str(repo / "development-kit" / "workflow.py"), "gate", "TASK-GATE-01", str(path)], cwd=repo, capture_output=True, text=True, check=False)
+              assert result.returncode == 0, result.stdout + result.stderr
+              output = json.loads(result.stdout)
+              assert output["status"] == "passed" and output["task_status"] == "in_progress"
+              assert output["required_checks"][0]["evidence"] == ["01-wsdev.md"]
+          finally:
+              path.unlink(missing_ok=True)
+          PY
       - name: Check parallel readiness and bounded context
         run: |
           python development-kit/workflow.py ready > "$RUNNER_TEMP/ready.json"
@@ -88,6 +124,28 @@ jobs:
                   assert not payload["ok"] and payload["errors"]
               finally:
                   manifest_path.unlink(missing_ok=True)
+
+          stale_ancestor = copy.deepcopy(original)
+          stale_ancestor["tasks"][0]["handoffs"] = []
+          for task_id in ("TASK-DB-03", "TASK-API-04", "TASK-PLAN-DRAFT", "TASK-PLAN-RECONCILE"):
+              next(task for task in stale_ancestor["tasks"] if task["id"] == task_id)["status"] = "complete"
+          with tempfile.NamedTemporaryFile(
+              mode="w", encoding="utf-8", suffix=".json", prefix="workflow-stale-gate-",
+              dir=source.parent, delete=False
+          ) as handle:
+              json.dump(stale_ancestor, handle)
+              manifest_path = Path(handle.name)
+          try:
+              result = subprocess.run(
+                  [sys.executable, str(cli), "ready", str(manifest_path)],
+                  cwd=repo, capture_output=True, text=True, check=False
+              )
+              assert result.returncode == 0, result.stdout + result.stderr
+              payload = json.loads(result.stdout)
+              api_implementation = next(item for item in payload["blocked_tasks"] if item["id"] == "TASK-API-06")
+              assert any("TASK-PLAN-RECONCILE quality gate failed" in reason for reason in api_implementation["reasons"])
+          finally:
+              manifest_path.unlink(missing_ok=True)
 
           api_contract = next(task for task in original["tasks"] if task["id"] == "TASK-API-04")
           for write_path, expect_parallel in (
