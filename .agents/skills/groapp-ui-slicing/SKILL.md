@@ -11,9 +11,9 @@ Phase 2 does not require a Git worktree. Use the active workspace for slicing an
 
 ## Discover the existing FE patterns
 
-- Match the feature to the exact FE application and shared library roots. Follow the `codebase-memory` skill: check index status, search for analogous pages or symbols, trace relevant consumers, and verify cited paths against coverage and the checkout.
+- Match the feature to the exact FE application and shared library roots. Find analogous pages, symbols, and consumers using `codebase-memory` when available or the runner's local search tools. When using the graph, check index status and coverage. Verify cited paths in the checkout.
 - Use the project shared component library. Verify exports and supported usage in the application or library checkout. Record missing capabilities for its maintainer.
-- Use the FE impact analyst for Access and `prd-reviewer` for relevant UI-state, design, or permission questions when delegated. Use CBM plus the target repo's instructions for other FE apps. For a known API dependency, verify the existing contract or route. For a new API or ambiguous payload, record the capability and data needed for the later contract phase.
+- Use the FE impact analyst for Access and `prd-reviewer` for relevant UI-state, design, or permission questions when those roles are available. Otherwise, follow the target repo's review instructions. For a known API dependency, verify the existing contract or route. For a new API or ambiguous payload, record the capability and data needed for the later contract phase.
 
 ## Fill slices and handoff
 

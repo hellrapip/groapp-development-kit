@@ -10,7 +10,7 @@ Use `technical-plan-lead` when available. Fill [05-spesifikasi-plan.md](../../..
 ## Establish the technical design
 
 - Keep PRD decisions, current UI behavior, actual schema, and proposed changes distinct. Carry the same `REQ-xx`, `UI-xx`, `DB-xx`, and `BQ-xx` IDs forward. For actions waiting for an API, record the data needed by the UI and verify existing API behavior against the service. For unresolved evidence or scope, mark only affected tasks as blocked or draft.
-- Use the codebase-memory skill for existing structural evidence. Resolve exact repos and index status, search comparable symbols, trace relevant callers/dependencies, check coverage, and verify material claims against source, SQL, or an existing contract.
+- Resolve the exact repos, find comparable symbols, and trace callers or dependencies using local search or `codebase-memory`. If using the graph, check index status and coverage. Verify material claims against source, SQL, or an existing contract.
 - Document the main execution path, ownership and permissions, error and edge behavior, and any transaction, cache, audit, event or worker effects that apply. Describe rollout and backward compatibility for old callers or old records.
 - Map each UI action to an existing API or a draft capability for the phase 4 contract. Record needed inputs/outputs at the meaning level, permission/scope, expected scenarios, and open questions. Reuse existing contracts where confirmed; leave proposed field names, payload shape and error codes provisional.
 

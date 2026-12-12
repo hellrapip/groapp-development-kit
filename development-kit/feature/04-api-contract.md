@@ -6,7 +6,7 @@
 **Versi dan status kontrak:** draft / disepakati …<br>
 **Lokasi kontrak rujukan dan DEV yang mengonfirmasi versi:** …
 
-Gunakan `$groapp-api-contract` dengan `api-contract-lead` untuk fase 4, paralel dengan desain database fase 3. Susun kontrak dari PRD, bukti UI, route/DTO dan aturan izin service pemilik, serta keputusan fase 3 yang tersedia. Gunakan prototype PO untuk memahami intent layar; verifikasi route/payload pada backend dan mapping consumer pada source FE bila tersedia. Jika desain database atau perilaku consumer belum pasti, tandai hanya detail terdampak sebagai draft sementara kontrak untuk kebutuhan stabil dapat berlanjut. Rekonsiliasikan hasil kontrak bersama handoff fase 3 untuk plan fase 5.
+Gunakan skill `groapp-api-contract` untuk fase 4, paralel dengan desain database fase 3. Susun kontrak dari PRD, bukti UI, route/DTO dan aturan izin service pemilik, serta keputusan fase 3 yang tersedia. Gunakan prototype PO untuk memahami intent layar. Verifikasi route dan payload pada backend serta mapping consumer pada source FE bila tersedia. Jika desain database atau perilaku consumer belum pasti, tandai hanya detail terdampak sebagai draft sementara kontrak untuk kebutuhan stabil dapat berlanjut. Rekonsiliasikan hasil kontrak bersama handoff fase 3 untuk plan fase 5.
 
 | API / REQ / UI | Aksi dan consumer | Method / path gateway | Service / route internal | Bukti existing | Keputusan |
 |---|---|---|---|---|---|

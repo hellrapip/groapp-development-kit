@@ -6,7 +6,7 @@
 **Source/preview implementasi FE:** branch/commit, route, atau tautan …<br>
 **Repo FE:** …
 
-Gunakan `$groapp-ui-slicing` dengan `ui-slicing-lead` dari root workspace. Berikan PRD yang disepakati, file WSDEV, dan desain layar bila ada.
+Gunakan skill `groapp-ui-slicing` dari root workspace. Berikan PRD yang disepakati, file WSDEV, dan desain layar bila ada.
 
 **Workspace:** Fase 2 tidak mewajibkan worktree. Kerjakan slicing di workspace aktif dan implementasi UI pada checkout biasa repo FE pemilik dengan branch yang ditetapkan. Jangan membuat worktree khusus hanya untuk fase 2; pertahankan perubahan lokal yang sudah ada.
 
@@ -20,7 +20,7 @@ Ambil requirement dan kriteria penerimaan dari handoff WSDEV. Untuk slice yang m
 
 ## Komponen shared UI library
 
- Ambil komponen dari shared UI library yang dipakai proyek. Periksa export dan contoh pemakaian lewat codebase-memory serta source. Komposisi halaman dan perilaku fitur dirakit di aplikasi dengan komponen tersebut. Jika library belum menyediakan komponen atau perilaku yang diperlukan, catat gap dan teruskan ke maintainer library.
+ Ambil komponen dari shared UI library yang dipakai proyek. Periksa export dan contoh pemakaian di checkout. Komposisi halaman dan perilaku fitur dirakit di aplikasi dengan komponen tersebut. Jika library belum menyediakan komponen atau perilaku yang diperlukan, catat gap dan teruskan ke maintainer library.
 
 | Slice | Komponen atau pola | Package / bukti file | Keputusan | Gap yang perlu ditangani |
 |---|---|---|---|---|

@@ -4,9 +4,9 @@
 
 ## Siapkan fitur
 
-1. Salin template dari `development-kit/feature/` ke `development-kit/features/<slug>/`. Contoh manifest memuat data sintetis. Minta Codex menggantinya dengan scope dari PRD dan keputusan fitur. Untuk fitur lama, ambil ID dan dependency dari catatan yang sudah ada serta pertahankan mapping JK yang sudah diverifikasi.
+1. Salin template dari `development-kit/feature/` ke `development-kit/features/<slug>/`. Contoh manifest memuat data sintetis. Minta agent menggantinya dengan scope dari PRD dan keputusan fitur. Untuk fitur lama, ambil ID dan dependency dari catatan yang sudah ada serta pertahankan mapping JK yang sudah diverifikasi.
 2. Buat task sesuai batas deliverable. Gunakan dependency eksplisit untuk handoff, kontrak, keputusan schema, atau endpoint per slice. UI yang membutuhkan API dapat merujuk ID kontrak yang sedang disiapkan. Status kontrak dan verifikasi tetap mengikuti bukti task yang menghasilkannya. Pisahkan analisis yang dapat dimulai dari PRD dari task yang membutuhkan keputusan schema final atau implementasi UI. Fase 3 dan 4 dapat memiliki task siap bersamaan begitu prasyarat bersama terpenuhi.
-3. Minta Codex menggunakan manifest untuk menjalankan scope yang dipilih. Jika perlu backlog JK, berikan target list yang bisa diverifikasi. Ikuti [siklus JK Work MCP](jk-work.md#siklus-yang-dijalankan-sesi-utama).
+3. Minta agent menggunakan manifest untuk menjalankan scope yang dipilih. Jika perlu backlog JK, berikan target list yang bisa diverifikasi. Ikuti [siklus JK Work MCP](jk-work.md#siklus-yang-dijalankan-sesi-utama).
 
 | Field | Isi |
 |---|---|
@@ -15,7 +15,7 @@
 | `tasks` | ID `TASK`, fase, scope, status, repo pemilik, path yang akan ditulis, referensi, dependency, dan handoff. |
 | `required_checks` dan `checks` | Jenis pemeriksaan wajib serta status dan path bukti untuk masing-masing. |
 
-## Jalankan dari Codex
+## Jalankan dari runner pilihan
 
 Jalankan dari root workspace dengan Python 3.11 atau lebih baru. Ganti `catatan-produk` dengan slug fitur yang dipilih.
 
@@ -31,7 +31,7 @@ Untuk mencoba CLI dari checkout kit, jalankan `python development-kit/workflow.p
 
 1. Untuk permintaan melanjutkan fitur, validasi manifest dan baca daftar task siap. Jika developer memilih task yang `in_progress`, gunakan `resume` untuk memeriksa dependency dan konteks task tersebut, lalu rekonsiliasi sesi JK sebelumnya. Batasi pekerjaan pada scope yang diminta. Gunakan alasan yang dilaporkan CLI untuk menjelaskan task yang menunggu, termasuk keputusan produk, prasyarat repo, atau persetujuan eksternal.
 2. Untuk tiap task terpilih, gunakan prompt yang memuat ID dan acceptance criteria dari plan, skill/role fase, path dari `context_allowlist`, serta aturan repo/path pemilik. Resolusi path skill `.agents/` dari root workspace dan path handoff dari folder manifest. Muat bukti lain ketika dibutuhkan untuk keputusan task tersebut. Parent tetap memegang update manifest dan operasi JK.
-3. Gunakan `parallel_batch_tasks` untuk memilih task dengan ruang edit independen, lalu jalankan delegasi dari Codex. Pastikan file, branch, repo, dan gate untuk tiap executor. Atur ukuran batch mengikuti kapasitas agent dan batas sesi aktif JK. Jika ada target tulis bersama, jalankan task terkait secara berurutan. Terapkan matriks model dan effort workspace.
+3. Gunakan `parallel_batch_tasks` untuk memilih task dengan ruang edit independen. Delegasikan melalui fitur runner bila tersedia, atau kerjakan task siap secara berurutan dalam sesi utama. Pastikan file, branch, repo, dan gate untuk tiap executor. Atur ukuran batch mengikuti kapasitas agent dan batas sesi aktif JK. Jika ada target tulis bersama, jalankan task terkait secara berurutan. Terapkan kebijakan pemilihan model workspace jika ada.
 4. Kumpulkan handoff dan hasil pemeriksaan, perbarui manifest, jalankan gate task, lalu sinkronkan JK. Jalankan kembali pemilihan setelah handoff selesai agar task yang baru siap dapat berjalan dalam scope yang sudah diberikan.
 
 ## Quality gate

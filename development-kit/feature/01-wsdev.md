@@ -10,7 +10,7 @@
 | Target rilis atau milestone | … |
 | Root repo FE, BE, dan DDL yang relevan | … |
 
-## Pembagian analisis dengan agent Codex
+## Pembagian analisis dengan agent
 
 Gunakan skill groapp-wsdev dan role wsdev-lead dari root workspace. Sertakan PRD dan mode: persiapan, sesi, atau penutupan.
 

@@ -7,13 +7,13 @@
 **Repo service dan branch/PR:** …<br>
 **Prasyarat DB/seed dan statusnya:** …
 
-Gunakan `$groapp-api-implementation` dengan `api-implementation-lead`. Tentukan task yang dikerjakan dan versi kontrak yang sudah disepakati. Untuk task yang terhalang, sebutkan blocker dan lanjutkan task independen yang sudah masuk scope.
+Gunakan skill `groapp-api-implementation`. Tentukan task yang dikerjakan dan versi kontrak yang sudah disepakati. Untuk task yang terhalang, sebutkan blocker dan lanjutkan task independen yang sudah masuk scope.
 
 Selama implementasi BE, FE bisa menyiapkan client dan mapping berdasarkan kontrak yang sama. Gunakan [plan implementasi](05-spesifikasi-plan.md#plan-implementasi) untuk mencatat task yang berjalan paralel.
 
 - [ ] Cocokkan versi kontrak, ID API, dan task yang sudah diselaraskan. Pakai kasus verifikasi serta prasyarat dari handoff.
 - [ ] Cek branch dan dependency schema sebelum membuat perubahan.
-- [ ] Temukan route, middleware, DTO, service, dan repository terdekat lewat CBM dan baca kodenya.
+- [ ] Temukan route, middleware, DTO, service, dan repository terdekat serta periksa kodenya.
 - [ ] Implementasikan per slice. Pakai pola auth, error, transaksi, dan response yang sudah dipakai service.
 - [ ] Cocokkan method/path, nama field, status HTTP, dan error code dengan kontrak.
 - [ ] Jalankan verifikasi yang disepakati untuk task ini. Jika environment tersedia, replay request berdasarkan handoff kontrak, termasuk kasus auth/scope, validasi, data lama, atau retry yang relevan.

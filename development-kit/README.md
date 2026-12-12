@@ -4,7 +4,7 @@ Gunakan satu salinan template feature/ per fitur. Mulai dari PRD dan keputusan w
 
 ## Mulai dari percakapan
 
-Buka root workspace yang berisi `AGENTS.md`. Hubungkan [JK Work MCP](jk-work.md), lalu berikan PRD, fitur, atau task yang ingin dikerjakan. Codex memakai [workflow CLI](workflow.md) untuk menentukan task siap, membaca handoff yang diperlukan, dan membagi pekerjaan independen.
+Buka root workspace yang berisi `AGENTS.md`. Hubungkan [JK Work MCP sesuai runner](runners.md), lalu berikan PRD, fitur, atau task yang ingin dikerjakan. Agent memakai [workflow CLI](workflow.md) untuk menentukan task siap, membaca handoff yang diperlukan, dan membagi pekerjaan independen bila runner mendukungnya.
 
 | Contoh masukan | Pekerjaan yang dimulai |
 |---|---|
@@ -21,8 +21,9 @@ Buka root workspace yang berisi `AGENTS.md`. Hubungkan [JK Work MCP](jk-work.md)
 repo-root/
 ├── development-kit/   panduan dan template fitur
 ├── .agents/skills/    skill per fase
-├── .codex/agents/     role yang disertakan
-└── AGENTS.md          instruksi workspace
+├── .codex/agents/     adapter role opsional untuk Codex
+├── CLAUDE.md          pemuat AGENTS.md untuk Claude Code
+└── AGENTS.md          instruksi bersama
 ~~~
 
 development-kit/feature/ berisi template. Salin template itu ke development-kit/features/<slug>/ pada workspace proyek yang sesuai. Repo kit publik ini sengaja tidak menyimpan record fitur nyata, PRD, prototype, issue link, bukti implementasi, atau catatan sesi task.
@@ -79,7 +80,7 @@ Mulai hanya task yang prasyaratnya terpenuhi. Fase 3 dan fase 4 berjalan paralel
 ## Aturan repo dan bukti verifikasi
 
 1. Sebelum mengubah repo, identifikasi root dan path pemilik. Baca instruksi root dan aturan tambahan yang berlaku pada path tersebut; periksa branch dan perubahan lokal.
-2. Gunakan codebase-memory untuk discovery struktur bila tersedia. Periksa coverage untuk file yang dirujuk dan verifikasi klaim penting pada source, SQL, atau kontrak.
+2. Gunakan codebase-memory untuk discovery struktur bila tersedia dan periksa coverage untuk file yang dirujuk. Jika menggunakan pencarian lokal, telusuri simbol dan pemanggil yang relevan. Verifikasi klaim penting pada source, SQL, atau kontrak.
 3. Bedakan keputusan PRD, prototype sebagai intent, implementasi UI, dan behavior API/runtime yang benar-benar diverifikasi.
 4. Pada handoff fase, catat task/slice, repo dan path, sumber aturan, pemeriksaan yang berlaku, hasil, bukti, serta blocker. Untuk pemeriksaan yang belum dijalankan, tulis alasan dan statusnya.
 5. Ikuti aturan dan generator dari repo pemilik untuk perubahan API, migration, client, atau deployment. Jalankan langkah eksternal hanya bila scope dan otorisasinya jelas.
@@ -99,9 +100,9 @@ Gunakan kelas bukti berikut secara konsisten:
 
 Slicing-only dapat selesai ketika slice, acceptance criteria, state, keputusan komponen, bukti yang tersedia, dan handoff sudah dicatat. Status itu tidak menyatakan bahwa source FE atau API sudah dibuat. Implementasi FE dapat selesai untuk scope UI-nya sementara persistence/API menunggu task berikutnya. Nyatakan integrasi UI terverifikasi setelah aksi yang disepakati diuji dengan API nyata di environment tujuan.
 
-## Menjalankan fase dengan Codex
+## Menjalankan fase
 
-Gunakan skill fase dan role terkait dari tabel di atas. Contoh:
+Gunakan skill fase dari tabel di atas. Nama lead menjelaskan tanggung jawab fase dan dapat dipetakan ke role runner yang tersedia. Jika runner tidak memuat skill otomatis, baca file `.agents/skills/<nama>/SKILL.md` yang ditunjuk CLI.
 
 - Persiapan WSDEV: gunakan groapp-wsdev dan wsdev-lead. Baca satu versi PRD, petakan scope FE/BE/data, estimasi, bukti, dan pertanyaan PO.
 - Slicing UI: gunakan groapp-ui-slicing dan ui-slicing-lead. Cocokkan requirement dengan route, state, shared component, source/preview, dan kebutuhan API.

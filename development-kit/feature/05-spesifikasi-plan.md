@@ -7,7 +7,7 @@
 **Tujuan perubahan:** …<br>
 **Status dan versi spec:** Draft / Menunggu rekonsiliasi DB/API / Menunggu keputusan / Siap untuk implementasi …
 
-Gunakan `$groapp-technical-plan` dengan `technical-plan-lead` untuk fase 5. Susun spec dan plan dari PRD, bukti UI yang tersedia, handoff desain database fase 3, dan kontrak API fase 4. Prototype dapat membantu menyusun alur dan task; pisahkan dari behavior source yang terverifikasi. Tandai detail yang masih menunggu sebagai provisional. Fase 2/source yang belum siap hanya menahan task yang benar-benar bergantung padanya. Rekonsiliasikan task terdampak dengan kedua handoff sebelum task terkait dimulai.
+Gunakan skill `groapp-technical-plan` untuk fase 5. Susun spec dan plan dari PRD, bukti UI yang tersedia, handoff desain database fase 3, dan kontrak API fase 4. Prototype dapat membantu menyusun alur dan task. Catat behavior source yang terverifikasi sebagai bukti tersendiri. Tandai detail yang masih menunggu sebagai provisional. Fase 2/source yang belum siap hanya menahan task yang benar-benar bergantung padanya. Rekonsiliasikan task terdampak dengan kedua handoff sebelum task terkait dimulai.
 
 ## Spesifikasi
 
@@ -43,7 +43,7 @@ Pada kolom **Verifikasi dan hasil yang diharapkan**, tautkan aturan yang berlaku
 
 ### State dan pemetaan JK Work
 
-Rekam task, referensi, dependency, dan pemeriksaan di `workflow.json` fitur sesuai panduan `development-kit/workflow.md`. Codex menyimpan pemetaan ID lokal ke JK yang sudah diverifikasi di `jk-work.local.json` fitur. Untuk task gabungan, catat scope dan kriteria selesai bersama dalam plan serta gunakan satu ID JK. Minta Codex menyiapkan task JK dari plan yang disepakati untuk list yang ditentukan sesuai `development-kit/jk-work.md`.
+Rekam task, referensi, dependency, dan pemeriksaan di `workflow.json` fitur sesuai panduan `development-kit/workflow.md`. Sesi utama menyimpan pemetaan ID lokal ke JK yang sudah diverifikasi di `jk-work.local.json` fitur. Untuk task gabungan, catat scope dan kriteria selesai bersama dalam plan serta gunakan satu ID JK. Minta agent menyiapkan task JK dari plan yang disepakati untuk list yang ditentukan sesuai `development-kit/jk-work.md`.
 ## Rekonsiliasi dengan API payload contract
 
 | API / requirement / slice | Aksi dan kebutuhan data | Service pemilik dan bukti route existing | Izin, aturan atau risiko | Referensi dan keputusan kontrak fase 4 |

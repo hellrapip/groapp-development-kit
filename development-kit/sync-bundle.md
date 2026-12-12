@@ -14,4 +14,4 @@ Repo ini menyimpan template, skills, dan role yang dapat digunakan ulang. Record
 
 Workspace proyek dapat mengambil revisi yang telah ditinjau dengan git pull atau menyalin hanya file kit yang dibutuhkan dari commit yang ditentukan. Periksa perubahan lokal sebelum memperbarui file agar keputusan proyek tidak tertimpa.
 
-Jika kit dipasang di workspace lain, sesuaikan AGENTS.md dan .codex/config.toml dengan layout serta role yang tersedia di workspace tersebut. Ikuti dokumentasi repo pemilik untuk pemeriksaan source, migration, generator, dan deployment.
+Jika kit dipasang di workspace lain, gabungkan instruksi `AGENTS.md` dengan aturan workspace yang sudah ada. Sesuaikan konfigurasi dari [panduan runner](runners.md) dengan client yang dipakai. Ikuti dokumentasi repo pemilik untuk pemeriksaan source, migration, generator, dan deployment.

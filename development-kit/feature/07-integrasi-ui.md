@@ -23,7 +23,7 @@ Persiapan client dan mapping dapat dimulai selama BE mengerjakan API. Gunakan ko
 ## Hubungkan dan verifikasi UI
 
 - [ ] Cocokkan environment, versi kontrak dan status `API terverifikasi` pada handoff untuk semua endpoint yang dibutuhkan satu aksi. Uji aksi yang sudah siap dan catat yang masih menunggu endpoint.
-- [ ] Telusuri route, state/query, adapter, dan caller lewat CBM serta source. Hubungkan UI hasil fase 2 ke generated client melalui alur repo. Cek path gateway, autentikasi, header scope, dan tipe payload.
+- [ ] Telusuri route, state/query, adapter, dan caller di checkout. Hubungkan UI hasil fase 2 ke generated client melalui alur repo. Cek path gateway, autentikasi, header scope, dan tipe payload.
 - [ ] Cocokkan mapping request/response dengan kontrak, termasuk default, nullable, pagination, dan error code.
 - [ ] Jalankan pemeriksaan FE yang relevan dan catat hasilnya. Untuk debugging, cek request/response di browser Network dan cocokkan dengan log service bila tersedia. Gunakan ID request/job pada bukti jika relevan.
 - [ ] Verifikasi state yang relevan dengan API asli: loading, sukses, empty, validasi, akses ditolak, gagal jaringan, atau job asinkron.

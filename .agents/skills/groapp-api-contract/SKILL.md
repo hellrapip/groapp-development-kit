@@ -9,7 +9,7 @@ Use `api-contract-lead` when available. Fill [04-api-contract.md](../../../devel
 
 ## Collect existing evidence
 
-- Use the codebase-memory skill to locate the exact FE and owning BE projects, check index status, and find the route, DTO, authorization, consumers, and similar contracts. Check coverage for cited paths and read relevant source or OpenAPI to verify. Capture current behavior and the proposal separately. Use FE-generated clients as integration evidence.
+- Resolve the exact FE and owning BE projects. Locate the route, DTO, authorization, consumers, and similar contracts through local search or `codebase-memory`. If using the graph, check index status and coverage for cited paths. Verify with source or OpenAPI. Capture current behavior and the proposal separately. Use FE-generated clients as integration evidence.
 - Follow the owning service API and identifier conventions for naming, responses, and errors. Ask backend and frontend specialists to review compatibility when available and relevant.
 
 ## Describe what consumers can rely on

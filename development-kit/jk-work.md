@@ -1,29 +1,18 @@
 # Integrasi JK Work MCP
 
-Developer memberi PRD, tautan task [JK](https://jk.smartlink.id/), atau nama fitur di Codex. Setelah koneksi disiapkan, Codex mencari atau membuat task untuk scope yang ditugaskan, menjalankan timer, menyinkronkan status, dan mencatat progres melalui MCP. Gunakan workspace dan list JK yang sudah disepakati untuk fitur itu.
+Developer memberi PRD, tautan task [JK](https://jk.smartlink.id/), atau nama fitur ke agent. Setelah koneksi disiapkan, sesi utama mencari atau membuat task untuk scope yang ditugaskan, menjalankan timer, menyinkronkan status, dan mencatat progres melalui MCP. Gunakan workspace dan list JK yang sudah disepakati untuk fitur itu.
 
-## Hubungkan JK Work ke Codex
+## Hubungkan JK Work
 
-1. Minta akses workspace dan MCP key pribadi dari pengelola JK. Masukkan key ke environment `JK_WORK_MCP_KEY` lewat pengelola rahasia yang tersedia untuk proses Codex.
-2. Tambahkan konfigurasi berikut ke `~/.codex/config.toml` jika koneksi JK Work belum disediakan oleh organisasi. Lihat [konfigurasi MCP Codex](https://developers.openai.com/codex/mcp) untuk pengaturan Streamable HTTP.
-
-   ```toml
-   [mcp_servers.jk-work]
-   url = "https://apijk.smartlink.id/rest/api/v1/workspace/mcp"
-
-   [mcp_servers.jk-work.env_http_headers]
-   X-MCP-Key = "JK_WORK_MCP_KEY"
-   ```
-
-3. Mulai ulang Codex dan periksa koneksinya dengan `codex mcp list` atau `/mcp` di TUI. Minta Codex memanggil `list_workspaces`, `list_lists`, dan `list_statuses` untuk memastikan workspace, list, dan status tujuan. Jika muncul 401 atau 403, periksa key, akses workspace, dan izin operasi JK. Simpan key di luar repo, konfigurasi proyek, komentar JK, dan prompt.
+Minta akses workspace dan MCP key pribadi dari pengelola JK. JK Work memakai MCP Streamable HTTP di `https://apijk.smartlink.id/rest/api/v1/workspace/mcp` dengan header `X-MCP-Key`. Gunakan referensi environment `JK_WORK_MCP_KEY` pada proses yang membuka koneksi MCP. Ikuti [setup runner dan pemeriksaan akses](runners.md). Simpan key di pengelola rahasia yang disetujui.
 
 JK Work menangani task dan timer. Jika PRD disediakan lewat JK Docs, baca dengan koneksi JK Docs yang disediakan organisasi atau gunakan salinan PRD yang dibagikan PO. Gunakan ID graph dari JK Work untuk semua operasi task.
 
-## Jalankan pekerjaan dari Codex
+## Jalankan pekerjaan dari agent
 
-- **Siapkan backlog:** “Siapkan task JK untuk scope yang disepakati dari plan fitur ini di list [tautan].” Codex memvalidasi plan, mencari task yang sudah ada, dan membuat yang masih kurang melalui MCP. Timer dimulai ketika pekerjaan benar-benar dikerjakan.
-- **Mulai atau lanjut:** “Kerjakan TASK-02 fitur ini di list [tautan] dan sinkronkan progres ke JK.” Jika task belum ada dan targetnya sudah terverifikasi, Codex membuatnya lalu melanjutkan siklus kerja.
-- **Periksa status:** “Cek progres task [tautan].” Codex membaca task, komentar, dan bukti handoff. Permintaan ini memakai operasi baca.
+- **Siapkan backlog.** “Siapkan task JK untuk scope yang disepakati dari plan fitur ini di list [tautan].” Agent memvalidasi plan, mencari task yang sudah ada, dan membuat yang masih kurang melalui MCP. Timer dimulai saat pekerjaan benar-benar dikerjakan.
+- **Mulai atau lanjut.** “Kerjakan TASK-02 fitur ini di list [tautan] dan sinkronkan progres ke JK.” Jika task belum ada dan targetnya sudah terverifikasi, agent membuatnya lalu melanjutkan siklus kerja.
+- **Periksa status.** “Cek progres task [tautan].” Agent membaca task, komentar, dan bukti handoff. Permintaan ini memakai operasi baca.
 
 Format `jk-work.local.json` memakai nilai yang sudah dikonfirmasi lewat MCP. Contoh berikut memakai placeholder.
 

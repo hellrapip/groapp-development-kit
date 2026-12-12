@@ -9,7 +9,7 @@
 **Referensi ERD atau migration sebelumnya:** …<br>
 **Status desain dan keputusan terbuka:** Draft / Siap untuk kontrak dan plan / Terhalang …
 
-Gunakan skill groapp-database-design dengan role database-design-lead. Fase 3 dapat berjalan paralel dengan kontrak API fase 4. Baca PRD, handoff UI, dan source bila tersedia. Pisahkan prototype sebagai intent dari implementasi dan behavior backend. Verifikasi ownership/schema melalui codebase-memory bila tersedia, SQL, dan source service. Teruskan keputusan stabil dan tandai detail yang belum pasti sebagai provisional.
+Gunakan skill `groapp-database-design`. Fase 3 dapat berjalan paralel dengan kontrak API fase 4. Baca PRD, handoff UI, dan source bila tersedia. Pisahkan prototype sebagai intent dari implementasi dan behavior backend. Verifikasi ownership dan schema pada SQL serta source service. Teruskan keputusan stabil dan tandai detail yang belum pasti sebagai provisional.
 
 | Slice | Prototype PO / route | Source FE / route | Aksi/state atau field dan kelas evidence | Status API | Dampak atau selisih terhadap PRD |
 |---|---|---|---|---|---|

@@ -1,6 +1,6 @@
 ---
 name: groapp-database-design
-description: Design GroApp data changes from an agreed PRD, available UI evidence, the owning migration/schema repository, service code, and codebase-memory.
+description: Design GroApp data changes from an agreed PRD, available UI evidence, the owning migration/schema repository, and service code.
 ---
 
 # GroApp Desain Database
@@ -11,7 +11,7 @@ Classify evidence explicitly: PRD/WSDEV decision, PO prototype (design intent), 
 
 ## Establish ownership and the current schema
 
-- Resolve exact roots for the migration owner and affected service. Check index status, use codebase-memory to find migrations, entities, queries, and callers, check coverage for cited paths, and verify material claims against SQL and source.
+- Resolve exact roots for the migration owner and affected service. Find migrations, entities, queries, and callers through local search or `codebase-memory`. If using the graph, check index status and coverage for cited paths. Verify material claims against SQL and source.
 - Use repository documentation and source to confirm the schema, data owner, readers, writers, and tenant scope.
 - Use the migration owner defined by the actual workspace. Confirm the supported schema and migration path before proposing files. Cite evidence if the affected service owns its migrations separately.
 - Read the applicable existing technical skill as reference. Use PostgreSQL for Yugabyte/PostgreSQL work, or the DDL repo's StarRocks and Flink CDC guidance where the actual storage or ingestion design calls for it. Flag any required reference that cannot be verified.

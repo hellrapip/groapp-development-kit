@@ -1,10 +1,10 @@
 # GroApp Development Kit workspace
 
-Gunakan root repo kit sebagai workspace Codex, atau salin kit ini ke workspace proyek yang sesuai. development-kit/feature/ adalah template; record aktual disimpan per fitur di development-kit/features/<slug>/ pada workspace proyek.
+Gunakan root repo kit sebagai workspace agent, atau salin kit ke workspace proyek. `development-kit/feature/` berisi template. Simpan record aktual per fitur di `development-kit/features/<slug>/` pada workspace proyek.
 
 ## Jalankan Development Kit
 
-Buka [panduan orkestrasi](development-kit/workflow.md) untuk menyiapkan atau menentukan pekerjaan siap dari `workflow.json` fitur. Untuk task terpilih, muat hanya skill fase, role, konteks yang dilaporkan CLI, dan instruksi repo/path pemilik. Gunakan role dari `.codex/agents/` bila tersedia. Pertahankan versi PRD, keputusan, bukti, blocker, dan handoff yang sudah tercatat.
+Buka [panduan orkestrasi](development-kit/workflow.md) untuk menyiapkan atau menentukan pekerjaan siap dari `workflow.json` fitur. Untuk task terpilih, muat `SKILL.md` fase, konteks yang dilaporkan CLI, dan instruksi repo pemilik. Gunakan lead sesuai kemampuan runner. Jika runner tidak punya subagent atau role bernama, sesi utama menjalankan task siap secara berurutan dengan instruksi fase yang sama. Lihat [setup runner](development-kit/runners.md) untuk konfigurasi khusus client. Pertahankan versi PRD, keputusan, bukti, blocker, dan handoff yang sudah tercatat.
 
 - PRD baru tanpa permintaan implementasi memulai persiapan WSDEV.
 - PRD yang sudah disepakati PO dan DEV dapat memulai pekerjaan pada slice yang prasyaratnya terpenuhi.
@@ -23,7 +23,7 @@ Buka [panduan orkestrasi](development-kit/workflow.md) untuk menyiapkan atau men
 
 ## Aturan repo dan bukti
 
-Sebelum mengubah repo proyek, baca instruksi root dan aturan tambahan pada path yang terdampak, periksa status kerja, lalu tentukan sumber dan pemeriksaan yang berlaku. Untuk discovery struktur, gunakan codebase-memory bila tersedia dan verifikasi bukti penting di source atau kontrak. Catat repo/path, requirement/slice/task, hasil pemeriksaan, dan blocker pada handoff fase.
+Sebelum mengubah repo proyek, baca instruksi root dan aturan tambahan pada path yang terdampak, periksa status kerja, lalu tentukan sumber dan pemeriksaan yang berlaku. Untuk discovery struktur, pakai codebase-memory bila tersedia atau telusuri simbol dan pemanggil dari checkout. Verifikasi bukti penting di source atau kontrak. Catat repo/path, requirement/slice/task, hasil pemeriksaan, dan blocker pada handoff fase.
 
 FE dan BE dapat berjalan paralel ketika scope dan prasyarat masing-masing siap. Fase 3 dan 4 dapat berjalan paralel; keputusan data-dependent harus direkonsiliasi sebelum task yang bergantung padanya dimulai. Gunakan komponen library, mapper, handler, migration, dan pola verifikasi yang sudah berlaku di repo pemilik.
 

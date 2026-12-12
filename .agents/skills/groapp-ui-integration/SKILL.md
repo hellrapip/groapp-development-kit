@@ -10,7 +10,7 @@ Use `ui-integration-lead` when available. Record decisions and evidence in the f
 ## Resolve the slice and client owner
 
 - Start client and mapping preparation from the implemented UI reference in phase 2 and the agreed contract in phase 4 for the same `REQ-xx / UI-xx / API-xx`. BE may still be implementing the endpoint. For runtime verification, use the phase 6 handoff for each required endpoint. Check method/path, target environment, auth and tenant scope, test data, and endpoint verification.
-- Read the application and client-owner repo instructions, branches and working changes. Use the codebase-memory skill to find the route, state/query, data mapping, repository or adapter, and client callers. Check graph coverage and verify the source for the affected files. Use the shared component library and follow the data flow established in the repository.
+- Read the application and client-owner repo instructions, branches, and working changes. Find the route, state/query, data mapping, repository or adapter, and client callers through local search or `codebase-memory`. If using the graph, check coverage for affected paths. Verify the source and follow the established data flow and shared component library.
 
 ## Sync the FE contract
 

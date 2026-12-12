@@ -10,7 +10,7 @@ Use `api-implementation-lead` when available and record outcomes in the feature'
 ## Start one agreed slice
 
 - Resolve the requested `TASK-xx`, `API-xx`, `REQ-xx`, and `UI-xx` in the reconciled phase 5 plan and the confirmed phase 4 contract. Record the version, owning service, and schema/seed prerequisites from phase 3 when applicable. Identify blockers by affected task and continue authorized independent work.
-- Read the repo instructions, check the branch and local changes, and use the codebase-memory skill to find comparable routes, auth middleware, DTOs, service logic, repositories, callers, and relevant checks. Validate cited paths with coverage and verify source before editing. Consult the owning repository implementation and API execution guidance for local patterns.
+- Read the repo instructions and check the branch and local changes. Find comparable routes, auth middleware, DTOs, service logic, repositories, callers, and checks through local search or `codebase-memory`. If using the graph, check coverage for cited paths. Verify the source and owning repo guidance before editing.
 - Implement within the requested slice. Retain the service's validation, authorization and tenant scoping, error response, data transaction and compatibility patterns. Follow the agreed behavior for omitted fields, null, defaults, and existing rows. Where applicable, verify any worker, audit, cache or other side effect. Avoid adding layers or interfaces when the existing ones fit.
 
 ## Verify the result and hand off
