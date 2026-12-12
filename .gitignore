@@ -2,5 +2,7 @@
 .env.*
 !.env.example
 **/*-session-notes.local.md
+**/jk-work.local.json
+**/jk-work-sessions.local.md
 development-kit/features/**
 !development-kit/features/README.md

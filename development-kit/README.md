@@ -4,14 +4,15 @@ Gunakan satu salinan template feature/ per fitur. Mulai dari PRD dan keputusan w
 
 ## Mulai dari percakapan
 
-Buka root workspace yang berisi AGENTS.md. Baca instruksi workspace ini dan skill fase yang sesuai.
+Buka root workspace yang berisi `AGENTS.md`. Hubungkan [JK Work MCP](jk-work.md), lalu berikan PRD, fitur, atau task yang ingin dikerjakan. Codex memakai [workflow CLI](workflow.md) untuk menentukan task siap, membaca handoff yang diperlukan, dan membagi pekerjaan independen.
 
 | Contoh masukan | Pekerjaan yang dimulai |
 |---|---|
 | Ini PRD fitur baru. | Buat atau lanjutkan record fitur dan siapkan pre-read WSDEV. |
 | PRD ini sudah disepakati PO dan DEV. Mulai development. | Mulai task pada slice yang prasyaratnya siap. |
 | Lanjut fase 2. | Slice UI, implementasikan bagian FE yang siap, dan teruskan discovery independen. |
-| Kerjakan task [tautan atau ID]. | Cocokkan scope dan prasyarat; gunakan task tracker bila tersedia. |
+| Siapkan task JK dari plan ini di list [tautan]. | Validasi plan dan buat task yang belum ada lewat MCP. |
+| Kerjakan task [tautan atau ID]. | Cocokkan scope dan prasyarat, lalu kelola task, timer, status, dan komentar melalui MCP. |
 | Lanjut fase berikutnya. | Baca record fitur aktif dan lanjutkan dari handoff atau task yang siap. |
 
 ## Paket dan record fitur
@@ -42,7 +43,7 @@ Di workspace Linux:
 feature='nama-fitur'
 mkdir -p -- development-kit/features
 mkdir -- "development-kit/features/$feature" &&
-  cp -- development-kit/feature/*.md "development-kit/features/$feature/"
+  cp -- development-kit/feature/* "development-kit/features/$feature/"
 ~~~
 
 Isi versi PRD, tautan issue, dan bukti persetujuan pada record fitur. Untuk bagian yang tidak relevan, tulis N/A beserta alasannya. Jangan menyimpan data fitur nyata pada repo kit publik.
@@ -83,11 +84,9 @@ Mulai hanya task yang prasyaratnya terpenuhi. Fase 3 dan fase 4 berjalan paralel
 4. Pada handoff fase, catat task/slice, repo dan path, sumber aturan, pemeriksaan yang berlaku, hasil, bukti, serta blocker. Untuk pemeriksaan yang belum dijalankan, tulis alasan dan statusnya.
 5. Ikuti aturan dan generator dari repo pemilik untuk perubahan API, migration, client, atau deployment. Jalankan langkah eksternal hanya bila scope dan otorisasinya jelas.
 
-## Task tracking (opsional)
+## Jalankan task dengan JK Work
 
-Jika workspace menghubungkan task tracker, cocokkan task berdasarkan ID, parent, scope, dan prasyarat sebelum mengubah status. Ikuti aturan tracker untuk status dan timer. Catat progres, bukti, sisa pekerjaan, blocker, dan alasan status akhir pada tracker atau handoff fitur.
-
-Laporkan hanya waktu dan penggunaan model yang benar-benar diekspos runtime. Jangan menebak token atau mengisi nilai nol untuk data yang tidak tersedia. Jangan mengubah task yang sudah selesai hanya untuk menambahkan laporan.
+Untuk permintaan eksekusi, sesi utama menjalankan [siklus JK Work](jk-work.md#siklus-yang-dijalankan-sesi-utama) dan memilih task siap dari manifest fitur. Sebelum menandai task selesai, periksa kriteria penerimaan dan gate dari repo pemilik. Komentar progres memuat model, effort, bukti, dan akumulasi token yang bisa diatribusikan ke sesi atau task.
 
 ## Tingkat bukti UI dan kelanjutan fase
 

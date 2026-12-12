@@ -41,13 +41,9 @@ Gunakan contoh di atas sebagai pola dan sesuaikan task dengan fitur. Tandai task
 
 Pada kolom **Verifikasi dan hasil yang diharapkan**, tautkan aturan yang berlaku di setiap repo pemilik dan sebutkan pemeriksaan wajib yang memengaruhi desain, implementasi, atau handoff. Jika satu task menyentuh beberapa repo, catat syarat tiap repo secara terpisah di baris yang sama atau melalui tautan ke tabel bukti fase terkait.
 
-### Pemetaan task tracker (opsional)
+### State dan pemetaan JK Work
 
-Jika workspace memakai task tracker, catat referensi workspace/list dan ID task yang sudah diverifikasi. Untuk task gabungan, tautkan task FE/BE yang terkait dan catat kriteria selesai bersama. Jika pemetaan belum unik, biarkan kosong dan ikuti integrasi tracker yang tersedia di workspace.
-
-| Task lokal | ID task tracker | Scope/parent |
-|---|---|---|
-| … | … | … |
+Rekam task, referensi, dependency, dan pemeriksaan di `workflow.json` fitur sesuai panduan `development-kit/workflow.md`. Codex menyimpan pemetaan ID lokal ke JK yang sudah diverifikasi di `jk-work.local.json` fitur. Untuk task gabungan, catat scope dan kriteria selesai bersama dalam plan serta gunakan satu ID JK. Minta Codex menyiapkan task JK dari plan yang disepakati untuk list yang ditentukan sesuai `development-kit/jk-work.md`.
 ## Rekonsiliasi dengan API payload contract
 
 | API / requirement / slice | Aksi dan kebutuhan data | Service pemilik dan bukti route existing | Izin, aturan atau risiko | Referensi dan keputusan kontrak fase 4 |

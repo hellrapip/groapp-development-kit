@@ -1,0 +1,156 @@
+{
+  "schema_version": 1,
+  "feature": {
+    "slug": "workflow-cli-sample",
+    "synthetic": true,
+    "prd": {
+      "agreed": true,
+      "evidence": "synthetic fixture only; not a feature approval"
+    }
+  },
+  "reference_catalog": {
+    "REQ": {
+      "REQ-01": { "path": "01-wsdev.md" }
+    },
+    "UI": {
+      "UI-01": { "path": "02-slicing-ui.md", "requires_api": true }
+    },
+    "DB": {
+      "DB-01": { "path": "03-database.md" }
+    },
+    "API": {
+      "API-01": { "path": "04-api-contract.md" }
+    }
+  },
+  "reference_links": [
+    { "from": "UI-01", "to": "REQ-01" },
+    { "from": "DB-01", "to": "REQ-01" },
+    { "from": "DB-01", "to": "UI-01" },
+    { "from": "API-01", "to": "REQ-01" },
+    { "from": "API-01", "to": "UI-01" },
+    { "from": "API-01", "to": "DB-01" }
+  ],
+  "tasks": [
+    {
+      "id": "TASK-WSDEV-01",
+      "phase": 1,
+      "summary": "Agree the synthetic sample requirement and record its handoff.",
+      "status": "complete",
+      "owner_repo": "development-kit",
+      "write_paths": [],
+      "refs": { "REQ": ["REQ-01"] },
+      "depends_on": [],
+      "handoffs": ["01-wsdev.md"],
+      "required_checks": [],
+      "checks": []
+    },
+    {
+      "id": "TASK-UI-02",
+      "phase": 2,
+      "summary": "Slice UI-01; source evidence is still in progress.",
+      "status": "in_progress",
+      "owner_repo": "groapp-fe/member-ui",
+      "write_paths": ["src/members/member_screen.dart"],
+      "refs": { "REQ": ["REQ-01"], "UI": ["UI-01"] },
+      "depends_on": [],
+      "handoffs": ["01-wsdev.md", "02-slicing-ui.md"],
+      "required_checks": [],
+      "checks": []
+    },
+    {
+      "id": "TASK-DB-03",
+      "phase": 3,
+      "summary": "Design the slice data model from the agreed PRD and available schema evidence.",
+      "status": "planned",
+      "owner_repo": "groapp-be/ddl",
+      "write_paths": ["design/member-erd.md"],
+      "refs": { "REQ": ["REQ-01"], "UI": ["UI-01"], "DB": ["DB-01"], "TASK": ["TASK-WSDEV-01"] },
+      "depends_on": ["TASK-WSDEV-01"],
+      "handoffs": ["01-wsdev.md", "02-slicing-ui.md", "03-database.md"],
+      "required_checks": [],
+      "checks": []
+    },
+    {
+      "id": "TASK-API-04",
+      "phase": 4,
+      "summary": "Draft API-01 contract; keep UI-dependent details provisional until source is available.",
+      "status": "planned",
+      "owner_repo": "groapp-be/member-service",
+      "write_paths": ["contracts/member-api.md"],
+      "refs": { "REQ": ["REQ-01"], "UI": ["UI-01"], "API": ["API-01"], "TASK": ["TASK-WSDEV-01"] },
+      "depends_on": ["TASK-WSDEV-01"],
+      "handoffs": ["01-wsdev.md", "02-slicing-ui.md", "04-api-contract.md"],
+      "required_checks": [],
+      "checks": []
+    },
+    {
+      "id": "TASK-PLAN-DRAFT",
+      "phase": 5,
+      "summary": "Draft independent plan sections while database and API design proceed.",
+      "status": "planned",
+      "owner_repo": "development-kit",
+      "write_paths": ["feature/05-spesifikasi-plan.md"],
+      "refs": { "REQ": ["REQ-01"], "UI": ["UI-01"], "TASK": ["TASK-WSDEV-01"] },
+      "depends_on": ["TASK-WSDEV-01"],
+      "handoffs": ["01-wsdev.md", "02-slicing-ui.md", "05-spesifikasi-plan.md"],
+      "required_checks": [],
+      "checks": []
+    },
+    {
+      "id": "TASK-PLAN-RECONCILE",
+      "phase": 5,
+      "summary": "Reconcile the plan after DB-01 and API-01 handoffs are complete.",
+      "status": "planned",
+      "owner_repo": "development-kit",
+      "write_paths": ["feature/05-spesifikasi-plan.md"],
+      "refs": {
+        "REQ": ["REQ-01"], "UI": ["UI-01"], "DB": ["DB-01"], "API": ["API-01"],
+        "TASK": ["TASK-DB-03", "TASK-API-04", "TASK-PLAN-DRAFT"]
+      },
+      "depends_on": ["TASK-DB-03", "TASK-API-04", "TASK-PLAN-DRAFT"],
+      "handoffs": ["03-database.md", "04-api-contract.md", "05-spesifikasi-plan.md"],
+      "required_checks": [],
+      "checks": []
+    },
+    {
+      "id": "TASK-API-06",
+      "phase": 6,
+      "summary": "Implement API-01 after the matching contract and DB handoff are ready.",
+      "status": "planned",
+      "owner_repo": "groapp-be/member-service",
+      "write_paths": ["src/members/member_handler.py", "tests/members/test_member_handler.py"],
+      "refs": {
+        "REQ": ["REQ-01"], "UI": ["UI-01"], "DB": ["DB-01"], "API": ["API-01"],
+        "TASK": ["TASK-DB-03", "TASK-API-04", "TASK-PLAN-RECONCILE"]
+      },
+      "depends_on": ["TASK-DB-03", "TASK-API-04", "TASK-PLAN-RECONCILE"],
+      "handoffs": ["03-database.md", "04-api-contract.md", "05-spesifikasi-plan.md", "06-implementasi-api.md"],
+      "required_checks": ["build", "lint", "test", "migration", "integration"],
+      "checks": [
+        { "kind": "build", "status": "not_run", "evidence": [] },
+        { "kind": "lint", "status": "not_run", "evidence": [] },
+        { "kind": "test", "status": "not_run", "evidence": [] },
+        { "kind": "migration", "status": "not_run", "evidence": [] },
+        { "kind": "integration", "status": "not_run", "evidence": [] }
+      ]
+    },
+    {
+      "id": "TASK-UI-07",
+      "phase": 7,
+      "summary": "Integrate UI-01 after API-01 has passed the verified integration handoff.",
+      "status": "planned",
+      "owner_repo": "groapp-fe/member-ui",
+      "write_paths": ["src/members/member_screen.dart", "test/members/member_screen_test.dart"],
+      "refs": { "REQ": ["REQ-01"], "UI": ["UI-01"], "API": ["API-01"], "TASK": ["TASK-API-06"] },
+      "depends_on": ["TASK-API-06"],
+      "handoffs": ["02-slicing-ui.md", "04-api-contract.md", "06-implementasi-api.md", "07-integrasi-ui.md"],
+      "required_checks": ["build", "lint", "test", "integration"],
+      "checks": [
+        { "kind": "build", "status": "not_run", "evidence": [] },
+        { "kind": "lint", "status": "not_run", "evidence": [] },
+        { "kind": "test", "status": "not_run", "evidence": [] },
+        { "kind": "integration", "status": "not_run", "evidence": [] }
+      ]
+    }
+  ]
+}
