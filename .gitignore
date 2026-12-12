@@ -3,6 +3,8 @@
 !.env.example
 **/*-session-notes.local.md
 **/jk-work.local.json
+**/jk-work-snapshot.local.json
 **/jk-work-sessions.local.md
+__pycache__/
 development-kit/features/**
 !development-kit/features/README.md

@@ -27,60 +27,65 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Validate the synthetic task manifest
-        run: python development-kit/workflow.py validate
-      - name: Pass the completed analysis task gate
-        run: python development-kit/workflow.py gate TASK-WSDEV-01
-      - name: Evaluate required checks before completion
+      - name: Validate the v2 synthetic manifest and completed task gate
+        run: |
+          python development-kit/workflow.py validate
+          python development-kit/workflow.py gate TASK-WSDEV-01
+      - name: Check independent readiness, bounded context, and in-progress gate
         run: |
           python - <<'PY'
-          import copy
           import json
           import subprocess
           import sys
-          import tempfile
           from pathlib import Path
 
-          repo = Path.cwd()
-          feature_dir = repo / "development-kit" / "feature"
-          manifest = json.loads((feature_dir / "workflow.json").read_text(encoding="utf-8"))
-          task = copy.deepcopy(manifest["tasks"][0])
-          task.update({
-              "id": "TASK-GATE-01",
-              "summary": "Synthetic check-evidence gate scenario.",
-              "status": "in_progress",
-              "required_checks": ["test"],
-              "checks": [{"kind": "test", "status": "passed", "evidence": ["01-wsdev.md"]}],
-          })
-          manifest["tasks"].append(task)
-          with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".json", prefix="workflow-gate-", dir=feature_dir, delete=False) as handle:
-              json.dump(manifest, handle)
-              path = Path(handle.name)
-          try:
-              result = subprocess.run([sys.executable, str(repo / "development-kit" / "workflow.py"), "gate", "TASK-GATE-01", str(path)], cwd=repo, capture_output=True, text=True, check=False)
-              assert result.returncode == 0, result.stdout + result.stderr
-              output = json.loads(result.stdout)
-              assert output["status"] == "passed" and output["task_status"] == "in_progress"
-              assert output["required_checks"][0]["evidence"] == ["01-wsdev.md"]
-          finally:
-              path.unlink(missing_ok=True)
+          root = Path.cwd()
+          cli = root / "development-kit" / "workflow.py"
+
+          def run(*args, expected=0):
+              result = subprocess.run(
+                  [sys.executable, str(cli), *args],
+                  cwd=root, capture_output=True, text=True, check=False
+              )
+              payload = json.loads(result.stdout)
+              assert result.returncode == expected, result.stdout + result.stderr
+              return payload
+
+          ready = run("ready")
+          batch = set(ready["parallel_batch"])
+          assert {"TASK-DB-03", "TASK-API-04", "TASK-PLAN-DRAFT"} <= batch
+          assert "TASK-UI-02" not in batch
+          assert ready["next_ready_phase"] == 3
+          assert {3, 4} <= set(ready["ready_phases"])
+          api = next(item for item in ready["parallel_batch_tasks"] if item["id"] == "TASK-API-04")
+          assert ".agents/skills/groapp-api-contract/SKILL.md" in api["context_allowlist"]
+          assert "04-api-contract.md" in api["context_allowlist"]
+          assert "optional-database-source.md#DB-01" not in api["context_allowlist"]
+          reconciliation = next(item for item in ready["blocked_tasks"] if item["id"] == "TASK-PLAN-RECONCILE")
+          assert any("TASK-DB-03" in reason for reason in reconciliation["reasons"])
+
+          feature_dir = root / "development-kit" / "feature"
+          assert not (feature_dir / "optional-database-source.md").exists()
+          for task_id in ("TASK-DB-03", "TASK-API-04"):
+              task = next(item for item in json.loads((feature_dir / "workflow.json").read_text())["tasks"] if item["id"] == task_id)
+              assert not (feature_dir / task["expected_outputs"][0]["handoff"]).exists()
+
+          resume = run("resume", "TASK-UI-02")
+          assert resume["task_status"] == "in_progress"
+          assert resume["resume_allowed"]
+          assert ".agents/skills/groapp-ui-slicing/SKILL.md" in resume["context_allowlist"]
+
+          in_progress_gate = run("gate", "TASK-UI-02", expected=1)
+          assert not in_progress_gate["ok"]
+          assert any("no actual deliverable evidence" in failure for failure in in_progress_gate["failures"])
+          assert any("repository evidence is missing" in failure for failure in in_progress_gate["failures"])
+
+          api_gate = run("gate", "TASK-API-06", expected=1)
+          assert api_gate["task_status"] == "planned"
+          assert any("integration check status" in failure for failure in api_gate["failures"])
+          assert any("TASK-PLAN-RECONCILE" in failure for failure in api_gate["failures"])
           PY
-      - name: Check parallel readiness and bounded context
-        run: |
-          python development-kit/workflow.py ready > "$RUNNER_TEMP/ready.json"
-          python -c 'import json, pathlib, sys; data=json.loads(pathlib.Path(sys.argv[1]).read_text()); batch=set(data["parallel_batch"]); assert {"TASK-DB-03", "TASK-API-04", "TASK-PLAN-DRAFT"} <= batch; assert "TASK-UI-02" not in batch; assert data["next_ready_phase"] == 3; assert {3, 4} <= set(data["ready_phases"]); assert any("phase-03" == group["group_id"] and group["parallel_with_other_groups"] for group in data["ready_groups"]); reconciliation=next(item for item in data["blocked_tasks"] if item["id"] == "TASK-PLAN-RECONCILE"); assert any("TASK-DB-03" in reason for reason in reconciliation["reasons"]); task=next(item for item in data["parallel_batch_tasks"] if item["id"] == "TASK-API-04"); assert ".agents/skills/groapp-api-contract/SKILL.md" in task["context_allowlist"]; assert "04-api-contract.md" in task["context_allowlist"]; assert all("development-kit/features" not in path for path in task["context_allowlist"])' "$RUNNER_TEMP/ready.json"
-      - name: Resume an in-progress UI task
-        run: |
-          python development-kit/workflow.py resume TASK-UI-02 > "$RUNNER_TEMP/resume.json"
-          python -c 'import json, pathlib, sys; data=json.loads(pathlib.Path(sys.argv[1]).read_text()); assert data["task_status"] == "in_progress"; assert data["resume_allowed"]; assert ".agents/skills/groapp-ui-slicing/SKILL.md" in data["context_allowlist"]' "$RUNNER_TEMP/resume.json"
-      - name: Reject unfinished API completion evidence
-        run: |
-          if python development-kit/workflow.py gate TASK-API-06 > "$RUNNER_TEMP/api-gate.json"; then
-            echo "Expected TASK-API-06 quality gate to fail before checks are complete." >&2
-            exit 1
-          fi
-          python -c 'import json, pathlib, sys; data=json.loads(pathlib.Path(sys.argv[1]).read_text()); assert not data["ok"]; assert data["task_status"] == "planned"; assert any("required integration check" in failure for failure in data["failures"]); assert any("TASK-PLAN-RECONCILE" in failure for failure in data["failures"])' "$RUNNER_TEMP/api-gate.json"
-      - name: Reject broken links and malformed manifest values without crashing
+      - name: Check v2 revisions, approvals, and legacy closure protection
         run: |
           python - <<'PY'
           import copy
@@ -90,100 +95,190 @@ jobs:
           import tempfile
           from pathlib import Path
 
-          repo = Path.cwd()
-          source = repo / "development-kit" / "feature" / "workflow.json"
-          cli = repo / "development-kit" / "workflow.py"
+          root = Path.cwd()
+          feature_dir = root / "development-kit" / "feature"
+          source = feature_dir / "workflow.json"
+          cli = root / "development-kit" / "workflow.py"
           original = json.loads(source.read_text(encoding="utf-8"))
 
-          cases = []
-          missing_ui_link = copy.deepcopy(original)
-          missing_ui_link["reference_links"] = [
-              link for link in missing_ui_link["reference_links"]
-              if not (link["from"] == "API-01" and link["to"] == "UI-01")
-          ]
-          cases.append(missing_ui_link)
-
-          malformed = copy.deepcopy(original)
-          api_task = next(task for task in malformed["tasks"] if task["id"] == "TASK-API-06")
-          api_task["status"] = []
-          api_task["checks"][0]["kind"] = {}
-          api_task["checks"][0]["status"] = []
-          cases.append(malformed)
-
-          missing_api_ref = copy.deepcopy(original)
-          ui_integration = next(task for task in missing_api_ref["tasks"] if task["id"] == "TASK-UI-07")
-          ui_integration["refs"]["API"] = []
-          cases.append(missing_api_ref)
-
-          for candidate in cases:
+          def run(candidate, *args, expected):
               with tempfile.NamedTemporaryFile(
-                  mode="w", encoding="utf-8", suffix=".json", prefix="workflow-negative-",
-                  dir=source.parent, delete=False
+                  mode="w", encoding="utf-8", suffix=".json", prefix="workflow-v2-",
+                  dir=feature_dir, delete=False
               ) as handle:
                   json.dump(candidate, handle)
                   manifest_path = Path(handle.name)
               try:
                   result = subprocess.run(
-                      [sys.executable, str(cli), "validate", str(manifest_path)],
-                      cwd=repo, capture_output=True, text=True, check=False
+                      [sys.executable, str(cli), *args, str(manifest_path)],
+                      cwd=root, capture_output=True, text=True, check=False
                   )
-                  assert result.returncode == 2, result.stdout + result.stderr
                   payload = json.loads(result.stdout)
-                  assert not payload["ok"] and payload["errors"]
+                  assert result.returncode == expected, result.stdout + result.stderr
+                  return payload
               finally:
                   manifest_path.unlink(missing_ok=True)
 
-          stale_ancestor = copy.deepcopy(original)
-          stale_ancestor["tasks"][0]["handoffs"] = []
-          for task_id in ("TASK-DB-03", "TASK-API-04", "TASK-PLAN-DRAFT", "TASK-PLAN-RECONCILE"):
-              next(task for task in stale_ancestor["tasks"] if task["id"] == task_id)["status"] = "complete"
-          with tempfile.NamedTemporaryFile(
-              mode="w", encoding="utf-8", suffix=".json", prefix="workflow-stale-gate-",
-              dir=source.parent, delete=False
-          ) as handle:
-              json.dump(stale_ancestor, handle)
-              manifest_path = Path(handle.name)
-          try:
-              result = subprocess.run(
-                  [sys.executable, str(cli), "ready", str(manifest_path)],
-                  cwd=repo, capture_output=True, text=True, check=False
-              )
-              assert result.returncode == 0, result.stdout + result.stderr
-              payload = json.loads(result.stdout)
-              api_implementation = next(item for item in payload["blocked_tasks"] if item["id"] == "TASK-API-06")
-              assert any("TASK-PLAN-RECONCILE quality gate failed" in reason for reason in api_implementation["reasons"])
-          finally:
-              manifest_path.unlink(missing_ok=True)
+          matching = copy.deepcopy(original)
+          ui = next(task for task in matching["tasks"] if task["id"] == "TASK-UI-02")
+          revision = "b" * 40
+          ui["expected_outputs"] = [{
+              "id": "ui-evidence",
+              "repo": "kit",
+              "path": "development-kit/feature/01-wsdev.md",
+              "handoff": "01-wsdev.md",
+          }]
+          ui["deliverables"] = [{
+              "id": "ui-evidence",
+              "repo": "kit",
+              "revision": revision,
+              "evidence": ["01-wsdev.md"],
+          }]
+          ui["repo_evidence"] = [{
+              "repo": "kit",
+              "revision": revision,
+              "evidence": ["01-wsdev.md"],
+          }]
+          ui["required_checks"] = ["test"]
+          ui["checks"] = [{
+              "kind": "test",
+              "repo": "kit",
+              "status": "passed",
+              "revision": revision,
+              "evidence": ["01-wsdev.md"],
+          }]
+          passed = run(matching, "gate", "TASK-UI-02", expected=0)
+          assert passed["task_status"] == "in_progress" and passed["status"] == "passed"
 
-          api_contract = next(task for task in original["tasks"] if task["id"] == "TASK-API-04")
-          for write_path, expect_parallel in (
+          stale = copy.deepcopy(matching)
+          next(task for task in stale["tasks"] if task["id"] == "TASK-UI-02")["checks"][0]["revision"] = "c" * 40
+          invalid_revision = run(stale, "validate", expected=2)
+          assert any("check revision does not match repo_evidence" in error for error in invalid_revision["errors"])
+
+          for approvals, expected_failure in (
+              (
+                  [
+                      {"kind": "ddl_officer", "status": "approved", "evidence": ["01-wsdev.md"]},
+                      {"kind": "jk_peer_review", "status": "pending", "evidence": []},
+                  ],
+                  "required jk_peer_review approval status",
+              ),
+              (
+                  [
+                      {"kind": "ddl_officer", "status": "pending", "evidence": []},
+                      {"kind": "jk_peer_review", "status": "completed", "evidence": ["01-wsdev.md"]},
+                  ],
+                  "required ddl_officer approval status",
+              ),
+          ):
+              candidate = copy.deepcopy(original)
+              db_task = next(task for task in candidate["tasks"] if task["id"] == "TASK-DB-03")
+              db_task["required_approvals"] = ["ddl_officer", "jk_peer_review"]
+              db_task["approvals"] = approvals
+              gated = run(candidate, "gate", "TASK-DB-03", expected=1)
+              assert any(expected_failure in failure for failure in gated["failures"])
+
+          legacy = {
+              "schema_version": 1,
+              "feature": {
+                  "slug": "legacy-closure-smoke",
+                  "synthetic": False,
+                  "prd": {"agreed": True, "evidence": "01-wsdev.md"},
+              },
+              "reference_catalog": {"REQ": {"REQ-01": {"path": "01-wsdev.md"}}},
+              "reference_links": [],
+              "tasks": [{
+                  "id": "TASK-LEGACY-01",
+                  "phase": 1,
+                  "summary": "Legacy real-task closure rejection.",
+                  "status": "complete",
+                  "owner_repo": "legacy-repo",
+                  "write_paths": [],
+                  "refs": {"REQ": [], "UI": [], "DB": [], "API": [], "TASK": []},
+                  "depends_on": [],
+                  "handoffs": ["01-wsdev.md"],
+                  "required_checks": [],
+                  "checks": [],
+              }],
+          }
+          legacy_gate = run(legacy, "gate", "TASK-LEGACY-01", expected=1)
+          assert any("schema v1 is legacy read-only" in failure for failure in legacy_gate["failures"])
+
+          malformed = copy.deepcopy(original)
+          api_task = next(task for task in malformed["tasks"] if task["id"] == "TASK-API-06")
+          api_task["checks"][0]["kind"] = {}
+          api_task["checks"][0]["status"] = []
+          invalid = run(malformed, "validate", expected=2)
+          assert invalid["errors"]
+          PY
+      - name: Check malformed references and parallel write conflicts
+        run: |
+          python - <<'PY'
+          import copy
+          import json
+          import subprocess
+          import sys
+          import tempfile
+          from pathlib import Path
+
+          root = Path.cwd()
+          feature_dir = root / "development-kit" / "feature"
+          source = feature_dir / "workflow.json"
+          cli = root / "development-kit" / "workflow.py"
+          original = json.loads(source.read_text(encoding="utf-8"))
+
+          def run(candidate, command, expected=0):
+              with tempfile.NamedTemporaryFile(
+                  mode="w", encoding="utf-8", suffix=".json", prefix="workflow-case-",
+                  dir=feature_dir, delete=False
+              ) as handle:
+                  json.dump(candidate, handle)
+                  path = Path(handle.name)
+              try:
+                  result = subprocess.run(
+                      [sys.executable, str(cli), command, str(path)],
+                      cwd=root, capture_output=True, text=True, check=False
+                  )
+                  payload = json.loads(result.stdout)
+                  assert result.returncode == expected, result.stdout + result.stderr
+                  return payload
+              finally:
+                  path.unlink(missing_ok=True)
+
+          broken_link = copy.deepcopy(original)
+          broken_link["reference_links"] = [
+              link for link in broken_link["reference_links"]
+              if not (link["from"] == "API-01" and link["to"] == "UI-01")
+          ]
+          assert run(broken_link, "validate", expected=2)["errors"]
+
+          missing_api = copy.deepcopy(original)
+          next(task for task in missing_api["tasks"] if task["id"] == "TASK-UI-07")["refs"]["API"] = []
+          assert run(missing_api, "validate", expected=2)["errors"]
+
+          contract = next(task for task in original["tasks"] if task["id"] == "TASK-API-04")
+          for path, should_parallelize in (
               ("contracts/member-api-error-cases.md", True),
               ("contracts/member-api.md", False),
           ):
               candidate = copy.deepcopy(original)
-              sibling = copy.deepcopy(api_contract)
+              sibling = copy.deepcopy(contract)
               sibling["id"] = "TASK-API-ALT"
               sibling["summary"] = "Document API-01 error cases in a separately owned artifact."
-              sibling["write_paths"] = [write_path]
+              sibling["write_paths"] = [{"repo": "kit", "path": path}]
+              sibling["expected_outputs"] = [{
+                  "id": "out-api-alt",
+                  "repo": "kit",
+                  "path": path,
+                  "handoff": "future-api-alt-handoff.md",
+              }]
               candidate["tasks"].append(sibling)
-              with tempfile.NamedTemporaryFile(
-                  mode="w", encoding="utf-8", suffix=".json", prefix="workflow-batch-",
-                  dir=source.parent, delete=False
-              ) as handle:
-                  json.dump(candidate, handle)
-                  manifest_path = Path(handle.name)
-              try:
-                  result = subprocess.run(
-                      [sys.executable, str(cli), "ready", str(manifest_path)],
-                      cwd=repo, capture_output=True, text=True, check=False
-                  )
-                  assert result.returncode == 0, result.stdout + result.stderr
-                  payload = json.loads(result.stdout)
-                  in_batch = {"TASK-API-04", "TASK-API-ALT"} <= set(payload["parallel_batch"])
-                  assert in_batch is expect_parallel
-                  if not expect_parallel:
-                      deferred = next(item for item in payload["deferred_ready_tasks"] if item["id"] == "TASK-API-ALT")
-                      assert "write_paths overlap" in deferred["reasons"][0]
-              finally:
-                  manifest_path.unlink(missing_ok=True)
+              ready = run(candidate, "ready")
+              in_batch = {"TASK-API-04", "TASK-API-ALT"} <= set(ready["parallel_batch"])
+              assert in_batch is should_parallelize
+              if not should_parallelize:
+                  deferred = next(task for task in ready["deferred_ready_tasks"] if task["id"] == "TASK-API-ALT")
+                  assert "write_paths overlap" in deferred["reasons"][0]
           PY
+      - name: Run reconciliation CLI self-checks
+        run: python development-kit/reconcile-jk.py --self-check

@@ -16,11 +16,21 @@ from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any
 
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+LEGACY_SCHEMA_VERSION = 1
 REFERENCE_TYPES = ("REQ", "UI", "DB", "API")
 TASK_STATUS = {"planned", "in_progress", "blocked", "complete"}
 CHECK_KINDS = {"build", "lint", "test", "migration", "integration"}
 CHECK_STATUS = {"passed", "failed", "not_run", "blocked", "not_applicable"}
+APPROVAL_KINDS = {"ddl_officer", "jk_peer_review", "seed_role_data"}
+APPROVAL_STATUS = {"approved", "completed", "pending", "rejected", "unknown"}
+APPROVAL_SUCCESS = {
+    "ddl_officer": "approved",
+    "jk_peer_review": "completed",
+    "seed_role_data": "approved",
+}
+REPO_ALIAS_PATTERN = re.compile(r"^[a-z][a-z0-9_-]*$")
+REVISION_PATTERN = re.compile(r"^(?:[0-9a-fA-F]{40}|[0-9a-fA-F]{64})$")
 PHASE_SKILLS = {
     1: ".agents/skills/groapp-wsdev/SKILL.md",
     2: ".agents/skills/groapp-ui-slicing/SKILL.md",
@@ -35,7 +45,7 @@ ID_PATTERNS = {
     prefix: re.compile(rf"^{prefix}-[A-Z0-9]+(?:-[A-Z0-9]+)*$")
     for prefix in (*REFERENCE_TYPES, "TASK")
 }
-TASK_KEYS = {
+TASK_KEYS_V1 = {
     "id",
     "phase",
     "summary",
@@ -49,7 +59,29 @@ TASK_KEYS = {
     "checks",
     "blocked_reason",
 }
-TOP_LEVEL_KEYS = {"schema_version", "feature", "reference_catalog", "reference_links", "tasks"}
+TASK_KEYS_V2 = {
+    "id",
+    "phase",
+    "summary",
+    "status",
+    "owner_repo",
+    "owner_repos",
+    "write_paths",
+    "refs",
+    "depends_on",
+    "inputs",
+    "expected_outputs",
+    "deliverables",
+    "repo_evidence",
+    "required_approvals",
+    "approvals",
+    "required_checks",
+    "required_checks_by_repo",
+    "checks",
+    "blocked_reason",
+}
+TOP_LEVEL_KEYS_V1 = {"schema_version", "feature", "reference_catalog", "reference_links", "tasks"}
+TOP_LEVEL_KEYS_V2 = TOP_LEVEL_KEYS_V1 | {"repositories"}
 
 
 class ManifestError(Exception):
@@ -103,6 +135,99 @@ def _path_target(raw: str, base: Path, label: str, errors: list[str]) -> Path | 
         errors.append(f"{label} does not exist as a file: {raw!r}")
         return None
     return target
+
+
+def _safe_repo_root(raw: Any, label: str, workspace_root: Path, errors: list[str]) -> tuple[str, Path] | None:
+    """Resolve a workspace-relative repository root without requiring it to exist yet."""
+    if not _is_string(raw):
+        errors.append(f"{label} must be a non-empty workspace-relative path")
+        return None
+    value = raw.strip()
+    if "\\" in value:
+        errors.append(f"{label} must use forward slashes: {value!r}")
+        return None
+    if value == ".":
+        normalized = "."
+        target = workspace_root.resolve()
+    else:
+        normalized_path = _safe_relative_path(value, label, errors)
+        if normalized_path is None:
+            return None
+        normalized = normalized_path
+        target = (workspace_root / Path(*PurePosixPath(normalized).parts)).resolve()
+    try:
+        target.relative_to(workspace_root.resolve())
+    except ValueError:
+        errors.append(f"{label} resolves outside the workspace root: {value!r}")
+        return None
+    return normalized, target
+
+
+def _safe_repo_file(raw: Any, label: str, errors: list[str]) -> str | None:
+    """Validate a repo-relative file path without checking future outputs during readiness."""
+    normalized = _safe_relative_path(raw, label, errors)
+    if normalized is not None and "#" in normalized:
+        errors.append(f"{label} must identify a file, not an anchor: {normalized!r}")
+        return None
+    return normalized
+
+
+def _repo_target(manifest: dict[str, Any], repo: str, path: str) -> Path | None:
+    root = manifest["repositories"].get(repo)
+    if root is None:
+        return None
+    target = (root / Path(*PurePosixPath(path).parts)).resolve()
+    try:
+        target.relative_to(root.resolve())
+    except ValueError:
+        return None
+    return target
+
+
+def _file_has_substantive_content(path: Path) -> tuple[bool, str]:
+    """Reject empty and placeholder-only declared outputs without running repository tools."""
+    try:
+        if not path.is_file():
+            return False, "is missing or is not a file"
+        if path.stat().st_size == 0:
+            return False, "is empty"
+        try:
+            content = path.read_text(encoding="utf-8-sig")
+        except UnicodeError:
+            return True, ""
+    except OSError as exc:
+        return False, f"cannot be read ({exc})"
+    lines = [line.strip() for line in content.splitlines() if line.strip()]
+    meaningful = [
+        line for line in lines
+        if not re.fullmatch(r"#{1,6}\s+.*", line)
+        and not re.fullmatch(r"<!--.*-->", line)
+    ]
+    if not meaningful:
+        return False, "contains no substantive content"
+    placeholder_line = re.compile(
+        r"^(?:[-*+>\s`*_#.:;!?()\[\]{}<>/\\|~]+|"
+        r"todo|tbd|placeholder|lorem ipsum|coming soon|fill (?:this|it) in|not yet|wip|n/?a)$",
+        re.IGNORECASE,
+    )
+    if all(placeholder_line.fullmatch(line) for line in meaningful):
+        return False, "contains placeholder-only content"
+    return True, ""
+
+
+def _evidence_paths_valid(paths: list[str], feature_dir: Path) -> tuple[bool, str | None]:
+    for evidence_path in paths:
+        path_part = evidence_path.split("#", 1)[0]
+        normalized = PurePosixPath(path_part)
+        target = (feature_dir / Path(*normalized.parts)).resolve()
+        try:
+            target.relative_to(feature_dir.resolve())
+        except ValueError:
+            return False, f"evidence path resolves outside the feature record: {evidence_path!r}"
+        valid, reason = _file_has_substantive_content(target)
+        if not valid:
+            return False, f"evidence {evidence_path!r} {reason}"
+    return True, None
 
 
 def _find_workspace_root(manifest_path: Path) -> Path | None:
@@ -166,17 +291,42 @@ def load_manifest(path: Path) -> dict[str, Any]:
     except (OSError, UnicodeError, json.JSONDecodeError) as exc:
         raise ManifestError([f"cannot read JSON manifest: {exc}"]) from exc
 
-    root_obj = _expect_object(data, "manifest", errors, TOP_LEVEL_KEYS)
+    if not isinstance(data, dict):
+        raise ManifestError(["manifest must be an object"])
+    schema_version = data.get("schema_version")
+    allowed_top_level = (
+        TOP_LEVEL_KEYS_V1 if schema_version == LEGACY_SCHEMA_VERSION else TOP_LEVEL_KEYS_V2
+    )
+    root_obj = _expect_object(data, "manifest", errors, allowed_top_level)
     if root_obj is None:
         raise ManifestError(errors)
-    if root_obj.get("schema_version") != SCHEMA_VERSION:
-        errors.append(f"schema_version must be {SCHEMA_VERSION}")
+    if schema_version not in {LEGACY_SCHEMA_VERSION, SCHEMA_VERSION}:
+        errors.append(f"schema_version must be {LEGACY_SCHEMA_VERSION} (legacy read-only) or {SCHEMA_VERSION}")
 
     workspace_root = _find_workspace_root(manifest_path)
     if workspace_root is None:
         errors.append("cannot find workspace root containing AGENTS.md and .agents/skills")
         workspace_root = manifest_path.parent.resolve()
     feature_dir = manifest_path.parent.resolve()
+
+    repositories: dict[str, Path] = {}
+    if schema_version == SCHEMA_VERSION:
+        raw_repositories = root_obj.get("repositories")
+        if not isinstance(raw_repositories, dict) or not raw_repositories:
+            errors.append("schema v2 requires a non-empty repositories object")
+            raw_repositories = {}
+        for alias, raw_repository in sorted(raw_repositories.items()):
+            if not isinstance(alias, str) or not REPO_ALIAS_PATTERN.fullmatch(alias):
+                errors.append(f"repositories has invalid alias: {alias!r}")
+                continue
+            repository = _expect_object(raw_repository, f"repositories.{alias}", errors, {"path"})
+            if repository is None:
+                continue
+            resolved = _safe_repo_root(
+                repository.get("path"), f"repositories.{alias}.path", workspace_root, errors
+            )
+            if resolved is not None:
+                repositories[alias] = resolved[1]
 
     feature = _expect_object(root_obj.get("feature"), "feature", errors, {"slug", "synthetic", "prd"})
     if feature is None:
@@ -229,7 +379,26 @@ def load_manifest(path: Path) -> dict[str, Any]:
             if not _is_string(source):
                 errors.append(f"reference_catalog.{kind}.{ref_id}.path must be a non-empty path")
                 continue
-            target = _path_target(source.strip(), feature_dir, f"reference_catalog.{kind}.{ref_id}.path", errors)
+            if schema_version == LEGACY_SCHEMA_VERSION:
+                target = _path_target(source.strip(), feature_dir, f"reference_catalog.{kind}.{ref_id}.path", errors)
+                normalized_source = source.strip()
+            else:
+                path_part, separator, anchor_part = source.strip().partition("#")
+                normalized_path = _safe_relative_path(
+                    path_part, f"reference_catalog.{kind}.{ref_id}.path", errors
+                )
+                normalized_source = (
+                    f"{normalized_path}#{anchor_part}" if normalized_path is not None and separator else normalized_path
+                )
+                target = None
+                if normalized_path is not None:
+                    candidate = (feature_dir / Path(*PurePosixPath(normalized_path).parts)).resolve()
+                    try:
+                        candidate.relative_to(feature_dir)
+                    except ValueError:
+                        errors.append(f"reference_catalog.{kind}.{ref_id}.path resolves outside the feature record")
+                    else:
+                        target = candidate if candidate.is_file() else None
             anchor = entry.get("anchor")
             requires_api = entry.get("requires_api") if kind == "UI" else False
             if kind == "UI" and not isinstance(requires_api, bool):
@@ -237,11 +406,11 @@ def load_manifest(path: Path) -> dict[str, Any]:
             if anchor is not None:
                 if anchor != ref_id:
                     errors.append(f"reference_catalog.{kind}.{ref_id}.anchor must equal the ID")
-                elif target is not None and not _explicit_anchor_exists(target, ref_id):
+                elif schema_version == LEGACY_SCHEMA_VERSION and target is not None and not _explicit_anchor_exists(target, ref_id):
                     errors.append(
                         f"reference_catalog.{kind}.{ref_id} explicit anchor is missing from {source!r}"
                     )
-            catalog[kind][ref_id] = {"path": source.strip(), "anchor": anchor, "requires_api": requires_api}
+            catalog[kind][ref_id] = {"path": normalized_source or source.strip(), "anchor": anchor, "requires_api": requires_api}
 
     raw_links = root_obj.get("reference_links", [])
     if not isinstance(raw_links, list):
@@ -320,7 +489,8 @@ def load_manifest(path: Path) -> dict[str, Any]:
     tasks: list[dict[str, Any]] = []
     task_ids: set[str] = set()
     for index, raw_task in enumerate(raw_tasks):
-        task = _expect_object(raw_task, f"tasks[{index}]", errors, TASK_KEYS)
+        task_keys = TASK_KEYS_V1 if schema_version == LEGACY_SCHEMA_VERSION else TASK_KEYS_V2
+        task = _expect_object(raw_task, f"tasks[{index}]", errors, task_keys)
         if task is None:
             continue
         task_id = task.get("id")
@@ -344,17 +514,46 @@ def load_manifest(path: Path) -> dict[str, Any]:
         if status == "blocked" and not _is_string(task.get("blocked_reason")):
             errors.append(f"{task_id}.blocked_reason is required when status is blocked")
 
-        owner_repo = _safe_relative_path(task.get("owner_repo"), f"{task_id}.owner_repo", errors)
-        raw_write_paths = task.get("write_paths", [])
-        write_paths = _expect_string_list(raw_write_paths, f"{task_id}.write_paths", errors)
-        normalized_write_paths: list[str] = []
-        for write_path in write_paths:
-            if "#" in write_path:
-                errors.append(f"{task_id}.write_paths must identify files, not anchors: {write_path!r}")
-                continue
-            normalized = _safe_relative_path(write_path, f"{task_id}.write_paths", errors)
-            if normalized is not None:
-                normalized_write_paths.append(normalized)
+        raw_owner_repo = task.get("owner_repo")
+        normalized_write_paths: list[Any] = []
+        if schema_version == LEGACY_SCHEMA_VERSION:
+            owner_repo = _safe_relative_path(raw_owner_repo, f"{task_id}.owner_repo", errors) or ""
+            owner_repos = [owner_repo] if owner_repo else []
+            write_paths = _expect_string_list(task.get("write_paths", []), f"{task_id}.write_paths", errors)
+            for write_path in write_paths:
+                if "#" in write_path:
+                    errors.append(f"{task_id}.write_paths must identify files, not anchors: {write_path!r}")
+                    continue
+                normalized = _safe_relative_path(write_path, f"{task_id}.write_paths", errors)
+                if normalized is not None:
+                    normalized_write_paths.append(normalized)
+        else:
+            owner_repo = raw_owner_repo.strip() if _is_string(raw_owner_repo) else ""
+            if not REPO_ALIAS_PATTERN.fullmatch(owner_repo):
+                errors.append(f"{task_id}.owner_repo must be a declared repository alias")
+            elif owner_repo not in repositories:
+                errors.append(f"{task_id}.owner_repo refers to undeclared repository alias {owner_repo!r}")
+            owner_repos = _expect_string_list(task.get("owner_repos", [owner_repo] if owner_repo else []), f"{task_id}.owner_repos", errors)
+            if owner_repo and owner_repo not in owner_repos:
+                errors.append(f"{task_id}.owner_repos must include owner_repo {owner_repo!r}")
+            for repo in owner_repos:
+                if not REPO_ALIAS_PATTERN.fullmatch(repo) or repo not in repositories:
+                    errors.append(f"{task_id}.owner_repos contains undeclared repository alias {repo!r}")
+            raw_write_paths = task.get("write_paths", [])
+            if not isinstance(raw_write_paths, list):
+                errors.append(f"{task_id}.write_paths must be an array of repo/path objects")
+                raw_write_paths = []
+            for write_index, raw_write in enumerate(raw_write_paths):
+                write = _expect_object(raw_write, f"{task_id}.write_paths[{write_index}]", errors, {"repo", "path"})
+                if write is None:
+                    continue
+                repo, write_path = write.get("repo"), write.get("path")
+                if not isinstance(repo, str) or repo not in repositories:
+                    errors.append(f"{task_id}.write_paths[{write_index}].repo must be a declared repository alias")
+                    continue
+                normalized = _safe_repo_file(write_path, f"{task_id}.write_paths[{write_index}].path", errors)
+                if normalized is not None:
+                    normalized_write_paths.append({"repo": repo, "path": normalized})
 
         raw_refs = _expect_object(task.get("refs", {}), f"{task_id}.refs", errors, {"REQ", "UI", "DB", "API", "TASK"})
         raw_refs = raw_refs or {}
@@ -372,14 +571,243 @@ def load_manifest(path: Path) -> dict[str, Any]:
         if sorted(refs["TASK"]) != sorted(dependencies):
             errors.append(f"{task_id}.refs.TASK must exactly match depends_on")
 
-        handoffs = _expect_string_list(task.get("handoffs", []), f"{task_id}.handoffs", errors)
-        for handoff in handoffs:
-            _path_target(handoff, feature_dir, f"{task_id}.handoffs", errors)
+        inputs: list[dict[str, Any]] = []
+        expected_outputs: list[dict[str, Any]] = []
+        deliverables: list[dict[str, Any]] = []
+        repo_evidence: list[dict[str, Any]] = []
+        required_approvals: list[str] = []
+        approvals: list[dict[str, Any]] = []
+        required_checks_by_repo: dict[str, list[str]] = {}
+        if schema_version == LEGACY_SCHEMA_VERSION:
+            handoffs = _expect_string_list(task.get("handoffs", []), f"{task_id}.handoffs", errors)
+            for handoff in handoffs:
+                _path_target(handoff, feature_dir, f"{task_id}.handoffs", errors)
+        else:
+            handoffs = []
+            raw_inputs = task.get("inputs", [])
+            if not isinstance(raw_inputs, list):
+                errors.append(f"{task_id}.inputs must be an array")
+                raw_inputs = []
+            seen_input_ids: set[str] = set()
+            for input_index, raw_input in enumerate(raw_inputs):
+                input_item = _expect_object(
+                    raw_input, f"{task_id}.inputs[{input_index}]", errors,
+                    {"id", "repo", "path", "required", "task_id", "output_id"},
+                )
+                if input_item is None:
+                    continue
+                input_id = input_item.get("id")
+                if not _is_string(input_id):
+                    errors.append(f"{task_id}.inputs[{input_index}].id must be a non-empty string")
+                    continue
+                input_id = input_id.strip()
+                if input_id in seen_input_ids:
+                    errors.append(f"{task_id} has duplicate input id {input_id!r}")
+                seen_input_ids.add(input_id)
+                input_repo = input_item.get("repo")
+                if not isinstance(input_repo, str) or input_repo not in repositories:
+                    errors.append(f"{task_id}.inputs[{input_index}].repo must be a declared repository alias")
+                    continue
+                input_path = _safe_repo_file(input_item.get("path"), f"{task_id}.inputs[{input_index}].path", errors)
+                required = input_item.get("required")
+                if not isinstance(required, bool):
+                    errors.append(f"{task_id}.inputs[{input_index}].required must be a boolean")
+                source_task, source_output = input_item.get("task_id"), input_item.get("output_id")
+                if (source_task is None) != (source_output is None):
+                    errors.append(f"{task_id}.inputs[{input_index}] must set both task_id and output_id, or neither for an external input")
+                if source_task is not None and (not _is_string(source_task) or not _is_string(source_output)):
+                    errors.append(f"{task_id}.inputs[{input_index}] task_id and output_id must be non-empty strings")
+                inputs.append({
+                    "id": input_id,
+                    "repo": input_repo,
+                    "path": input_path or "",
+                    "required": required is True,
+                    **({"task_id": source_task.strip(), "output_id": source_output.strip()} if _is_string(source_task) and _is_string(source_output) else {}),
+                })
+
+            raw_outputs = task.get("expected_outputs", [])
+            if not isinstance(raw_outputs, list):
+                errors.append(f"{task_id}.expected_outputs must be an array")
+                raw_outputs = []
+            if not raw_outputs:
+                errors.append(f"{task_id}.expected_outputs must declare at least one output in schema v2")
+            seen_output_ids: set[str] = set()
+            for output_index, raw_output in enumerate(raw_outputs):
+                output = _expect_object(
+                    raw_output, f"{task_id}.expected_outputs[{output_index}]", errors,
+                    {"id", "repo", "path", "handoff"},
+                )
+                if output is None:
+                    continue
+                output_id = output.get("id")
+                if not _is_string(output_id):
+                    errors.append(f"{task_id}.expected_outputs[{output_index}].id must be a non-empty string")
+                    continue
+                output_id = output_id.strip()
+                if output_id in seen_output_ids:
+                    errors.append(f"{task_id} has duplicate expected output id {output_id!r}")
+                seen_output_ids.add(output_id)
+                output_repo = output.get("repo")
+                if not isinstance(output_repo, str) or output_repo not in repositories:
+                    errors.append(f"{task_id}.expected_outputs[{output_index}].repo must be a declared repository alias")
+                    continue
+                output_path = _safe_repo_file(output.get("path"), f"{task_id}.expected_outputs[{output_index}].path", errors)
+                handoff = output.get("handoff")
+                normalized_handoff = None
+                if handoff is not None:
+                    normalized_handoff = _safe_relative_path(handoff, f"{task_id}.expected_outputs[{output_index}].handoff", errors)
+                    if normalized_handoff is not None:
+                        handoffs.append(normalized_handoff)
+                expected_outputs.append({
+                    "id": output_id,
+                    "repo": output_repo,
+                    "path": output_path or "",
+                    **({"handoff": normalized_handoff} if normalized_handoff is not None else {}),
+                })
+
+            raw_deliverables = task.get("deliverables", [])
+            if not isinstance(raw_deliverables, list):
+                errors.append(f"{task_id}.deliverables must be an array")
+                raw_deliverables = []
+            seen_deliverables: set[str] = set()
+            for item_index, raw_item in enumerate(raw_deliverables):
+                item = _expect_object(
+                    raw_item, f"{task_id}.deliverables[{item_index}]", errors,
+                    {"id", "repo", "revision", "target", "evidence"},
+                )
+                if item is None:
+                    continue
+                output_id, output_repo, revision = item.get("id"), item.get("repo"), item.get("revision")
+                if not _is_string(output_id) or not _is_string(output_repo):
+                    errors.append(f"{task_id}.deliverables[{item_index}] requires non-empty id and repo")
+                    continue
+                output_id, output_repo = output_id.strip(), output_repo.strip()
+                if output_id in seen_deliverables:
+                    errors.append(f"{task_id} has duplicate deliverable evidence for {output_id!r}")
+                seen_deliverables.add(output_id)
+                if output_repo not in repositories:
+                    errors.append(f"{task_id}.deliverables[{item_index}].repo must be a declared repository alias")
+                if not _is_string(revision) or not REVISION_PATTERN.fullmatch(revision.strip()):
+                    errors.append(f"{task_id}.deliverables[{item_index}].revision must be a 40 or 64 character Git object ID")
+                target = item.get("target")
+                if target is not None and not _is_string(target):
+                    errors.append(f"{task_id}.deliverables[{item_index}].target must be a non-empty string when provided")
+                evidence = _expect_string_list(item.get("evidence", []), f"{task_id}.deliverables[{item_index}].evidence", errors)
+                for evidence_path in evidence:
+                    _safe_relative_path(evidence_path, f"{task_id}.deliverables[{item_index}].evidence", errors)
+                deliverables.append({
+                    "id": output_id,
+                    "repo": output_repo,
+                    "revision": revision.strip() if _is_string(revision) else "",
+                    **({"target": target.strip()} if _is_string(target) else {}),
+                    "evidence": sorted(evidence),
+                })
+
+            raw_repo_evidence = task.get("repo_evidence", [])
+            if not isinstance(raw_repo_evidence, list):
+                errors.append(f"{task_id}.repo_evidence must be an array")
+                raw_repo_evidence = []
+            seen_repo_evidence: set[str] = set()
+            for item_index, raw_item in enumerate(raw_repo_evidence):
+                item = _expect_object(
+                    raw_item, f"{task_id}.repo_evidence[{item_index}]", errors,
+                    {"repo", "revision", "target", "evidence"},
+                )
+                if item is None:
+                    continue
+                repo, revision = item.get("repo"), item.get("revision")
+                if not _is_string(repo):
+                    errors.append(f"{task_id}.repo_evidence[{item_index}].repo must be a repository alias")
+                    continue
+                repo = repo.strip()
+                if repo not in repositories:
+                    errors.append(f"{task_id}.repo_evidence[{item_index}].repo is undeclared: {repo!r}")
+                if repo in seen_repo_evidence:
+                    errors.append(f"{task_id} has duplicate repo_evidence for {repo!r}")
+                seen_repo_evidence.add(repo)
+                if not _is_string(revision) or not REVISION_PATTERN.fullmatch(revision.strip()):
+                    errors.append(f"{task_id}.repo_evidence[{item_index}].revision must be a 40 or 64 character Git object ID")
+                target = item.get("target")
+                if target is not None and not _is_string(target):
+                    errors.append(f"{task_id}.repo_evidence[{item_index}].target must be a non-empty string when provided")
+                evidence = _expect_string_list(item.get("evidence", []), f"{task_id}.repo_evidence[{item_index}].evidence", errors)
+                for evidence_path in evidence:
+                    _safe_relative_path(evidence_path, f"{task_id}.repo_evidence[{item_index}].evidence", errors)
+                repo_evidence.append({
+                    "repo": repo,
+                    "revision": revision.strip() if _is_string(revision) else "",
+                    **({"target": target.strip()} if _is_string(target) else {}),
+                    "evidence": sorted(evidence),
+                })
+
+            required_approvals = _expect_string_list(task.get("required_approvals", []), f"{task_id}.required_approvals", errors)
+            for kind in required_approvals:
+                if kind not in APPROVAL_KINDS:
+                    errors.append(f"{task_id}.required_approvals contains unsupported approval kind {kind!r}")
+            raw_approvals = task.get("approvals", [])
+            if not isinstance(raw_approvals, list):
+                errors.append(f"{task_id}.approvals must be an array")
+                raw_approvals = []
+            seen_approvals: set[str] = set()
+            for item_index, raw_item in enumerate(raw_approvals):
+                item = _expect_object(
+                    raw_item, f"{task_id}.approvals[{item_index}]", errors,
+                    {"kind", "status", "evidence", "reviewer", "reason"},
+                )
+                if item is None:
+                    continue
+                kind, approval_status = item.get("kind"), item.get("status")
+                if not isinstance(kind, str) or kind not in APPROVAL_KINDS:
+                    errors.append(f"{task_id}.approvals[{item_index}].kind must be one of: {', '.join(sorted(APPROVAL_KINDS))}")
+                elif kind in seen_approvals:
+                    errors.append(f"{task_id} has duplicate approval metadata for {kind}")
+                elif isinstance(kind, str):
+                    seen_approvals.add(kind)
+                if not isinstance(approval_status, str) or approval_status not in APPROVAL_STATUS:
+                    errors.append(f"{task_id}.approvals[{item_index}].status must be one of: {', '.join(sorted(APPROVAL_STATUS))}")
+                evidence = _expect_string_list(item.get("evidence", []), f"{task_id}.approvals[{item_index}].evidence", errors)
+                if isinstance(kind, str) and kind in APPROVAL_SUCCESS and approval_status == APPROVAL_SUCCESS[kind] and not evidence:
+                    errors.append(f"{task_id} successful {kind!r} approval requires evidence")
+                for evidence_path in evidence:
+                    _safe_relative_path(evidence_path, f"{task_id}.approvals[{item_index}].evidence", errors)
+                reviewer = item.get("reviewer")
+                reason = item.get("reason")
+                if reviewer is not None and not _is_string(reviewer):
+                    errors.append(f"{task_id}.approvals[{item_index}].reviewer must be a non-empty string when provided")
+                if reason is not None and not _is_string(reason):
+                    errors.append(f"{task_id}.approvals[{item_index}].reason must be a non-empty string when provided")
+                approvals.append({
+                    "kind": kind,
+                    "status": approval_status,
+                    "evidence": sorted(evidence),
+                    **({"reviewer": reviewer.strip()} if _is_string(reviewer) else {}),
+                    **({"reason": reason.strip()} if _is_string(reason) else {}),
+                })
 
         required_checks = _expect_string_list(task.get("required_checks", []), f"{task_id}.required_checks", errors)
         for kind in required_checks:
             if kind not in CHECK_KINDS:
                 errors.append(f"{task_id}.required_checks contains unsupported check kind {kind!r}")
+
+        if schema_version == SCHEMA_VERSION:
+            raw_by_repo = task.get("required_checks_by_repo", {})
+            if not isinstance(raw_by_repo, dict):
+                errors.append(f"{task_id}.required_checks_by_repo must be an object keyed by repository aliases")
+                raw_by_repo = {}
+            for repo, kinds in sorted(raw_by_repo.items()):
+                if not isinstance(repo, str) or repo not in owner_repos:
+                    errors.append(f"{task_id}.required_checks_by_repo key {repo!r} must be in owner_repos")
+                    continue
+                normalized_kinds = _expect_string_list(kinds, f"{task_id}.required_checks_by_repo.{repo}", errors)
+                for kind in normalized_kinds:
+                    if kind not in CHECK_KINDS:
+                        errors.append(f"{task_id}.required_checks_by_repo.{repo} contains unsupported check kind {kind!r}")
+                required_checks_by_repo[repo] = sorted(normalized_kinds)
+        required_check_matrix = {
+            (repo, kind)
+            for repo in owner_repos
+            for kind in {*required_checks, *required_checks_by_repo.get(repo, [])}
+        }
 
         raw_checks = task.get("checks", [])
         if not isinstance(raw_checks, list):
@@ -388,11 +816,12 @@ def load_manifest(path: Path) -> dict[str, Any]:
         checks: list[dict[str, Any]] = []
         seen_check_kinds: set[str] = set()
         for check_index, raw_check in enumerate(raw_checks):
+            check_keys = {"kind", "status", "evidence", "reason"} | ({"repo", "revision", "target"} if schema_version == SCHEMA_VERSION else set())
             check = _expect_object(
                 raw_check,
                 f"{task_id}.checks[{check_index}]",
                 errors,
-                {"kind", "status", "evidence", "reason"},
+                check_keys,
             )
             if check is None:
                 continue
@@ -401,42 +830,79 @@ def load_manifest(path: Path) -> dict[str, Any]:
                 errors.append(f"{task_id}.checks[{check_index}].kind must be one of: {', '.join(sorted(CHECK_KINDS))}")
             if not isinstance(check_status, str) or check_status not in CHECK_STATUS:
                 errors.append(f"{task_id}.checks[{check_index}].status must be one of: {', '.join(sorted(CHECK_STATUS))}")
+            check_repo = None
+            revision = None
+            target = check.get("target")
+            if schema_version == SCHEMA_VERSION:
+                check_repo = check.get("repo")
+                if not isinstance(check_repo, str) or check_repo not in owner_repos:
+                    errors.append(f"{task_id}.checks[{check_index}].repo must be in owner_repos")
+                revision = check.get("revision")
+                if check_status == "passed" and (not _is_string(revision) or not REVISION_PATTERN.fullmatch(revision.strip())):
+                    errors.append(f"{task_id}.checks[{check_index}].revision is required for a passed check and must be a 40 or 64 character Git object ID")
+                elif revision is not None and (not _is_string(revision) or not REVISION_PATTERN.fullmatch(revision.strip())):
+                    errors.append(f"{task_id}.checks[{check_index}].revision must be a 40 or 64 character Git object ID")
+                if target is not None and not _is_string(target):
+                    errors.append(f"{task_id}.checks[{check_index}].target must be a non-empty string when provided")
             if isinstance(kind, str):
-                if kind in seen_check_kinds:
-                    errors.append(f"{task_id} has duplicate check metadata for {kind}")
-                seen_check_kinds.add(kind)
+                check_key = f"{check_repo}:{kind}" if schema_version == SCHEMA_VERSION else kind
+                if check_key in seen_check_kinds:
+                    errors.append(f"{task_id} has duplicate check metadata for {check_key}")
+                seen_check_kinds.add(check_key)
             evidence = _expect_string_list(check.get("evidence", []), f"{task_id}.checks[{check_index}].evidence", errors)
             if check_status == "passed" and not evidence:
                 errors.append(f"{task_id} passed {kind!r} check requires at least one evidence path")
             if check_status == "not_applicable" and not _is_string(check.get("reason")):
                 errors.append(f"{task_id} not_applicable {kind!r} check requires a reason")
-            for evidence_path in evidence:
-                _path_target(evidence_path, feature_dir, f"{task_id}.checks[{check_index}].evidence", errors)
-            checks.append(
-                {
-                    "kind": kind,
-                    "status": check_status,
-                    "evidence": sorted(evidence),
-                    **({"reason": check["reason"].strip()} if _is_string(check.get("reason")) else {}),
-                }
-            )
-        missing_check_metadata = sorted(set(required_checks) - seen_check_kinds)
+            if schema_version == LEGACY_SCHEMA_VERSION:
+                for evidence_path in evidence:
+                    _path_target(evidence_path, feature_dir, f"{task_id}.checks[{check_index}].evidence", errors)
+            else:
+                for evidence_path in evidence:
+                    _safe_relative_path(evidence_path, f"{task_id}.checks[{check_index}].evidence", errors)
+            checks.append({
+                "kind": kind,
+                "status": check_status,
+                "evidence": sorted(evidence),
+                **({"repo": check_repo.strip()} if _is_string(check_repo) else {}),
+                **({"revision": revision.strip()} if _is_string(revision) else {}),
+                **({"target": target.strip()} if _is_string(target) else {}),
+                **({"reason": check["reason"].strip()} if _is_string(check.get("reason")) else {}),
+            })
+        seen_required_checks = {
+            (check.get("repo"), check["kind"]) if schema_version == SCHEMA_VERSION else check["kind"]
+            for check in checks
+            if isinstance(check.get("kind"), str)
+        }
+        required_check_keys = required_check_matrix if schema_version == SCHEMA_VERSION else set(required_checks)
+        missing_check_metadata = sorted(required_check_keys - seen_required_checks, key=lambda item: str(item))
         if missing_check_metadata:
-            errors.append(f"{task_id} is missing check metadata for: {', '.join(missing_check_metadata)}")
+            errors.append(f"{task_id} is missing check metadata for: {', '.join(f'{repo}:{kind}' if isinstance(repo, str) else kind for repo, kind in missing_check_metadata) if schema_version == SCHEMA_VERSION else ', '.join(missing_check_metadata)}")
 
         task_obj = {
             "id": task_id,
             "phase": phase,
             "summary": task.get("summary", "").strip() if _is_string(task.get("summary")) else "",
             "status": status,
-            "owner_repo": owner_repo or "",
-            "write_paths": sorted(normalized_write_paths),
+            "owner_repo": owner_repo,
+            "owner_repos": sorted(owner_repos),
+            "write_paths": sorted(normalized_write_paths, key=lambda item: (item.get("repo", "") if isinstance(item, dict) else "", item.get("path", "") if isinstance(item, dict) else item)),
             "refs": refs,
             "depends_on": sorted(dependencies),
             "handoffs": sorted(handoffs),
             "required_checks": sorted(required_checks),
-            "checks": sorted(checks, key=lambda item: str(item.get("kind"))),
+            "checks": sorted(checks, key=lambda item: (str(item.get("repo", "")), str(item.get("kind")))),
         }
+        if schema_version == SCHEMA_VERSION:
+            task_obj.update({
+                "inputs": sorted(inputs, key=lambda item: item["id"]),
+                "expected_outputs": sorted(expected_outputs, key=lambda item: item["id"]),
+                "deliverables": sorted(deliverables, key=lambda item: item["id"]),
+                "repo_evidence": sorted(repo_evidence, key=lambda item: item["repo"]),
+                "required_approvals": sorted(set(required_approvals)),
+                "approvals": sorted(approvals, key=lambda item: str(item.get("kind"))),
+                "required_checks_by_repo": required_checks_by_repo,
+            })
         if _is_string(task.get("blocked_reason")):
             task_obj["blocked_reason"] = task["blocked_reason"].strip()
         tasks.append(task_obj)
@@ -454,6 +920,74 @@ def load_manifest(path: Path) -> dict[str, Any]:
                 errors.append(f"{task_id} depends on unknown task {dependency}")
             elif task_by_id[dependency]["phase"] > task["phase"]:
                 errors.append(f"{task_id} cannot depend on later phase task {dependency}")
+
+        if schema_version == SCHEMA_VERSION:
+            outputs_by_id = {item["id"]: item for item in task["expected_outputs"]}
+            evidence_repos = {item["repo"] for item in task["repo_evidence"]}
+            allowed_evidence_repos = set(task["owner_repos"]) | {item["repo"] for item in task["expected_outputs"]}
+            for repo in sorted(evidence_repos - allowed_evidence_repos):
+                errors.append(f"{task_id}.repo_evidence refers to unrelated repository alias {repo!r}")
+            for deliverable in task["deliverables"]:
+                output = outputs_by_id.get(deliverable["id"])
+                if output is None:
+                    errors.append(f"{task_id}.deliverables references undeclared output {deliverable['id']!r}")
+                elif output["repo"] != deliverable["repo"]:
+                    errors.append(
+                        f"{task_id}.deliverables {deliverable['id']!r} repo does not match its expected output"
+                    )
+                if not deliverable["evidence"]:
+                    errors.append(f"{task_id}.deliverables {deliverable['id']!r} requires evidence paths")
+            repo_evidence_by_alias = {item["repo"]: item for item in task["repo_evidence"]}
+            for check in task["checks"]:
+                repo_record = repo_evidence_by_alias.get(check.get("repo"))
+                if check["status"] == "passed" and repo_record is not None:
+                    if check.get("revision") != repo_record.get("revision"):
+                        errors.append(
+                            f"{task_id} passed {check['kind']} check revision does not match repo_evidence for {check.get('repo')!r}"
+                        )
+                    if check.get("target") and repo_record.get("target") and check["target"] != repo_record["target"]:
+                        errors.append(
+                            f"{task_id} passed {check['kind']} check target does not match repo_evidence for {check.get('repo')!r}"
+                        )
+            for deliverable in task["deliverables"]:
+                repo_record = repo_evidence_by_alias.get(deliverable["repo"])
+                if repo_record is not None and deliverable["revision"] != repo_record["revision"]:
+                    errors.append(
+                        f"{task_id} deliverable {deliverable['id']!r} revision does not match repo_evidence for {deliverable['repo']!r}"
+                    )
+                if (
+                    repo_record is not None
+                    and deliverable.get("target")
+                    and repo_record.get("target")
+                    and deliverable["target"] != repo_record["target"]
+                ):
+                    errors.append(
+                        f"{task_id} deliverable {deliverable['id']!r} target does not match repo_evidence for {deliverable['repo']!r}"
+                    )
+            for input_item in task["inputs"]:
+                source_task_id = input_item.get("task_id")
+                if source_task_id is None:
+                    continue
+                source_task = task_by_id.get(source_task_id)
+                if source_task is None:
+                    errors.append(f"{task_id}.inputs references unknown task {source_task_id!r}")
+                    continue
+                source_output = next(
+                    (item for item in source_task.get("expected_outputs", []) if item["id"] == input_item["output_id"]),
+                    None,
+                )
+                if source_output is None:
+                    errors.append(
+                        f"{task_id}.inputs references undeclared output {input_item['output_id']!r} from {source_task_id}"
+                    )
+                elif source_output["repo"] != input_item["repo"] or source_output["path"] != input_item["path"]:
+                    errors.append(
+                        f"{task_id}.inputs {input_item['id']!r} repo/path must match output {input_item['output_id']!r} from {source_task_id}"
+                    )
+                if input_item["required"] and source_task_id not in task["depends_on"]:
+                    errors.append(
+                        f"{task_id}.inputs {input_item['id']!r} is required and must list {source_task_id} in depends_on"
+                    )
 
     # Validate coverage from each typed reference to the adjacent types carried
     # by that task. A multi-slice task only needs each ID to connect to at least
@@ -562,6 +1096,7 @@ def load_manifest(path: Path) -> dict[str, Any]:
         raise ManifestError(errors)
     return {
         "path": manifest_path,
+        "schema_version": schema_version,
         "feature_dir": feature_dir,
         "workspace_root": workspace_root,
         "feature": {
@@ -570,30 +1105,186 @@ def load_manifest(path: Path) -> dict[str, Any]:
             "prd": {"agreed": prd["agreed"], "evidence": prd_evidence.strip()},
         },
         "catalog": catalog,
+        "repositories": repositories,
         "links": links,
         "tasks": sorted(tasks, key=lambda task: (task["phase"], task["id"])),
         "task_by_id": task_by_id,
     }
 
 
+def _required_check_pairs(manifest: dict[str, Any], task: dict[str, Any]) -> list[tuple[str | None, str]]:
+    if manifest["schema_version"] == LEGACY_SCHEMA_VERSION:
+        return [(None, kind) for kind in task["required_checks"]]
+    return sorted(
+        (repo, kind)
+        for repo in task["owner_repos"]
+        for kind in {*task["required_checks"], *task["required_checks_by_repo"].get(repo, [])}
+    )
+
+
+def _approval_status(task: dict[str, Any], kind: str) -> dict[str, Any]:
+    return next((item for item in task.get("approvals", []) if item.get("kind") == kind), {
+        "kind": kind,
+        "status": "unknown",
+        "evidence": [],
+    })
+
+
+def _approval_reasons(manifest: dict[str, Any], task: dict[str, Any]) -> list[str]:
+    if manifest["schema_version"] == LEGACY_SCHEMA_VERSION:
+        return []
+    reasons: list[str] = []
+    for kind in task["required_approvals"]:
+        approval = _approval_status(task, kind)
+        expected_status = APPROVAL_SUCCESS[kind]
+        if approval["status"] != expected_status:
+            reasons.append(
+                f"required {kind} approval status is {approval['status']!r}, expected {expected_status!r}"
+            )
+            continue
+        valid, reason = _evidence_paths_valid(approval["evidence"], manifest["feature_dir"])
+        if not valid:
+            reasons.append(f"required {kind} approval evidence {reason}")
+    return reasons
+
+
+def _input_reasons(manifest: dict[str, Any], task: dict[str, Any]) -> list[str]:
+    if manifest["schema_version"] == LEGACY_SCHEMA_VERSION:
+        return []
+    reasons: list[str] = []
+    for input_item in task["inputs"]:
+        if not input_item["required"]:
+            continue
+        display_path = f"{input_item['repo']}/{input_item['path']}"
+        repo_root = manifest["repositories"].get(input_item["repo"])
+        if repo_root is None or not repo_root.is_dir():
+            reasons.append(f"required input {input_item['id']} {display_path} repository is missing")
+            continue
+        if input_item.get("task_id") is not None:
+            source_task = manifest["task_by_id"].get(input_item["task_id"])
+            if source_task is None or source_task["status"] != "complete":
+                source_status = source_task["status"] if source_task is not None else "missing"
+                reasons.append(
+                    f"required input {input_item['id']} {display_path} awaits task {input_item['task_id']} (status {source_status!r})"
+                )
+                continue
+            target = _repo_target(manifest, input_item["repo"], input_item["path"])
+            valid, reason = _file_has_substantive_content(target) if target is not None else (False, "is outside its repository root")
+            if not valid:
+                reasons.append(f"required input {input_item['id']} {display_path} {reason}")
+            continue
+        target = _repo_target(manifest, input_item["repo"], input_item["path"])
+        valid, reason = _file_has_substantive_content(target) if target is not None else (False, "is outside its repository root")
+        if not valid:
+            reasons.append(f"required external input {input_item['id']} {display_path} {reason}")
+    return reasons
+
+
 def _quality_gate(manifest: dict[str, Any], task: dict[str, Any], check_dependencies: bool = True) -> dict[str, Any]:
     failures: list[str] = []
+    is_v2 = manifest["schema_version"] == SCHEMA_VERSION
     if task["status"] == "blocked":
         failures.append(f"task is explicitly blocked: {task.get('blocked_reason', 'no reason recorded')}")
     if task["phase"] > 1 and not manifest["feature"]["prd"]["agreed"]:
         failures.append("PRD is not marked agreed")
-    if not task["handoffs"]:
-        failures.append("task has no handoff evidence path")
 
-    check_by_kind = {check["kind"]: check for check in task["checks"]}
-    for kind in task["required_checks"]:
-        check = check_by_kind.get(kind)
+    if not is_v2:
+        if not task["handoffs"]:
+            failures.append("task has no handoff evidence path")
+        if not manifest["feature"]["synthetic"]:
+            failures.append("schema v1 is legacy read-only for real-task closure; migrate to schema_version 2")
+
+    failures.extend(_input_reasons(manifest, task))
+    failures.extend(_approval_reasons(manifest, task))
+
+    check_records = {
+        (check.get("repo") if is_v2 else None, check["kind"]): check
+        for check in task["checks"]
+    }
+    required_checks: list[dict[str, Any]] = []
+    for repo, kind in _required_check_pairs(manifest, task):
+        check = check_records.get((repo, kind))
         if check is None:
-            failures.append(f"required {kind} check has no metadata")
-        elif check["status"] != "passed":
-            failures.append(f"required {kind} check status is {check['status']!r}, expected 'passed'")
+            failures.append(f"required {repo + ' ' if repo else ''}{kind} check has no metadata")
+            required_checks.append({"kind": kind, **({"repo": repo} if repo else {}), "status": "missing", "evidence": []})
+            continue
+        if check["status"] != "passed":
+            failures.append(
+                f"required {repo + ' ' if repo else ''}{kind} check status is {check['status']!r}, expected 'passed'"
+            )
         elif not check["evidence"]:
-            failures.append(f"required {kind} check has no evidence")
+            failures.append(f"required {repo + ' ' if repo else ''}{kind} check has no evidence")
+        elif is_v2:
+            valid, reason = _evidence_paths_valid(check["evidence"], manifest["feature_dir"])
+            if not valid:
+                failures.append(f"required {repo} {kind} check evidence {reason}")
+        required_checks.append({
+            "kind": kind,
+            **({"repo": repo} if repo else {}),
+            "status": check["status"],
+            "evidence": check["evidence"],
+            **({"revision": check["revision"]} if check.get("revision") else {}),
+            **({"target": check["target"]} if check.get("target") else {}),
+        })
+
+    output_records: list[dict[str, Any]] = []
+    if is_v2:
+        if not task["expected_outputs"]:
+            failures.append("real-task closure requires at least one declared expected output")
+        deliverables = {item["id"]: item for item in task["deliverables"]}
+        repository_evidence = {item["repo"]: item for item in task["repo_evidence"]}
+        required_repos = set(task["owner_repos"]) | {item["repo"] for item in task["expected_outputs"]}
+        for repo in sorted(required_repos):
+            repo_root = manifest["repositories"].get(repo)
+            if repo_root is None or not repo_root.is_dir():
+                failures.append(f"required repository {repo!r} is missing or is not a directory")
+            evidence = repository_evidence.get(repo)
+            if evidence is None:
+                failures.append(f"required repository evidence is missing for {repo!r}")
+                continue
+            if not evidence["evidence"]:
+                failures.append(f"repository evidence for {repo!r} has no evidence paths")
+            else:
+                valid, reason = _evidence_paths_valid(evidence["evidence"], manifest["feature_dir"])
+                if not valid:
+                    failures.append(f"repository evidence for {repo!r} {reason}")
+
+        for output in task["expected_outputs"]:
+            item = deliverables.get(output["id"])
+            target = None
+            if item is None:
+                failures.append(f"expected output {output['id']!r} has no actual deliverable evidence")
+            else:
+                target = _repo_target(manifest, output["repo"], output["path"])
+                valid, reason = _file_has_substantive_content(target) if target is not None else (False, "resolves outside its repository root")
+                if not valid:
+                    failures.append(f"expected output {output['id']!r} in repo {output['repo']!r} {reason}")
+                if not item["evidence"]:
+                    failures.append(f"deliverable {output['id']!r} has no evidence paths")
+                else:
+                    evidence_valid, evidence_reason = _evidence_paths_valid(item["evidence"], manifest["feature_dir"])
+                    if not evidence_valid:
+                        failures.append(f"deliverable {output['id']!r} evidence {evidence_reason}")
+                repo_record = repository_evidence.get(output["repo"])
+                if repo_record is not None and item["revision"] != repo_record["revision"]:
+                    failures.append(f"deliverable {output['id']!r} revision does not match repo_evidence for {output['repo']!r}")
+            if output.get("handoff"):
+                handoff_target = (manifest["feature_dir"] / Path(*PurePosixPath(output["handoff"]).parts)).resolve()
+                try:
+                    handoff_target.relative_to(manifest["feature_dir"].resolve())
+                except ValueError:
+                    failures.append(f"expected handoff {output['handoff']!r} resolves outside the feature record")
+                else:
+                    valid, reason = _file_has_substantive_content(handoff_target)
+                    if not valid:
+                        failures.append(f"expected handoff {output['handoff']!r} {reason}")
+            output_records.append({
+                "id": output["id"],
+                "repo": output["repo"],
+                "path": output["path"],
+                "status": "present" if item is not None and target is not None and target.is_file() else "missing",
+                **({"revision": item["revision"]} if item else {}),
+            })
 
     if check_dependencies:
         for dependency_id in task["depends_on"]:
@@ -608,23 +1299,32 @@ def _quality_gate(manifest: dict[str, Any], task: dict[str, Any], check_dependen
                 if dependency_gate["status"] != "passed":
                     failures.append(f"dependency {dependency_id} quality gate failed")
 
+    approval_evidence = []
+    if is_v2:
+        for kind in task["required_approvals"]:
+            approval = _approval_status(task, kind)
+            approval_evidence.append({
+                "kind": kind,
+                "status": approval["status"],
+                "expected_status": APPROVAL_SUCCESS[kind],
+                "evidence": approval["evidence"],
+            })
+    declared_paths = task["handoffs"]
+    if is_v2 and not declared_paths:
+        declared_paths = sorted(item["handoff"] for item in task["expected_outputs"] if item.get("handoff"))
     return {
         "task_id": task["id"],
         "status": "passed" if not failures else "failed",
         "task_status": task["status"],
         "handoff_evidence": {
-            "status": "present" if task["handoffs"] else "missing",
-            "paths": task["handoffs"],
-            "validation": "non-empty paths exist; content correctness is owned by the executor",
+            "status": "present" if (declared_paths and (not is_v2 or task["status"] == "complete")) else ("anticipated" if declared_paths else "missing"),
+            "paths": declared_paths,
+            "validation": "declared outputs and evidence are checked at completion; content correctness remains with the executor",
         },
-        "required_checks": [
-            {
-                "kind": kind,
-                "status": check_by_kind.get(kind, {}).get("status", "missing"),
-                "evidence": check_by_kind.get(kind, {}).get("evidence", []),
-            }
-            for kind in task["required_checks"]
-        ],
+        "expected_outputs": output_records if is_v2 else [],
+        "repo_evidence": task["repo_evidence"] if is_v2 else [],
+        "approvals": approval_evidence,
+        "required_checks": required_checks,
         "failures": failures,
     }
 
@@ -649,14 +1349,61 @@ def _dependency_ancestors(task: dict[str, Any], task_by_id: dict[str, dict[str, 
 
 def _context_allowlist(manifest: dict[str, Any], task: dict[str, Any]) -> list[str]:
     paths = {PHASE_SKILLS[task["phase"]]}
+
+    def add_feature_path(raw_path: str) -> bool:
+        path_part = raw_path.split("#", 1)[0]
+        target = (manifest["feature_dir"] / Path(*PurePosixPath(path_part).parts)).resolve()
+        try:
+            target.relative_to(manifest["feature_dir"])
+        except ValueError:
+            return False
+        if target.is_file():
+            paths.add(raw_path)
+            return True
+        return False
+
+    def add_repo_path(repo: str, raw_path: str) -> None:
+        target = _repo_target(manifest, repo, raw_path)
+        if target is None or not target.is_file():
+            return
+        try:
+            paths.add(target.relative_to(manifest["workspace_root"]).as_posix())
+        except ValueError:
+            return
+
     source_tasks = [*_dependency_ancestors(task, manifest["task_by_id"]), task]
     for source_task in source_tasks:
-        paths.update(source_task["handoffs"])
+        if manifest["schema_version"] == LEGACY_SCHEMA_VERSION:
+            paths.update(source_task["handoffs"])
+        else:
+            for handoff in source_task["handoffs"]:
+                add_feature_path(handoff)
+            for output in source_task["expected_outputs"]:
+                if output.get("handoff"):
+                    if not add_feature_path(output["handoff"]):
+                        add_repo_path(output["repo"], output["path"])
+                else:
+                    add_repo_path(output["repo"], output["path"])
         for kind in REFERENCE_TYPES:
             for ref_id in source_task["refs"][kind]:
                 entry = manifest["catalog"][kind].get(ref_id)
                 if entry:
-                    paths.add(entry["path"])
+                    if manifest["schema_version"] == LEGACY_SCHEMA_VERSION:
+                        paths.add(entry["path"])
+                    else:
+                        add_feature_path(entry["path"])
+    if manifest["schema_version"] == SCHEMA_VERSION:
+        for input_item in task["inputs"]:
+            source_task = manifest["task_by_id"].get(input_item.get("task_id"))
+            if source_task is not None:
+                output = next((item for item in source_task["expected_outputs"] if item["id"] == input_item.get("output_id")), None)
+                if output and output.get("handoff"):
+                    if not add_feature_path(output["handoff"]):
+                        add_repo_path(input_item["repo"], input_item["path"])
+                else:
+                    add_repo_path(input_item["repo"], input_item["path"])
+            else:
+                add_repo_path(input_item["repo"], input_item["path"])
     return sorted(paths)
 
 
@@ -675,6 +1422,8 @@ def _dependency_reasons(manifest: dict[str, Any], task: dict[str, Any]) -> list[
         return reasons
     if task["phase"] > 1 and not manifest["feature"]["prd"]["agreed"]:
         reasons.append("PRD agreement is required before phase 2 or later")
+    reasons.extend(_input_reasons(manifest, task))
+    reasons.extend(_approval_reasons(manifest, task))
     for dependency_id in task["depends_on"]:
         dependency = manifest["task_by_id"][dependency_id]
         if dependency["status"] != "complete":
@@ -690,6 +1439,8 @@ def _prerequisite_reasons(manifest: dict[str, Any], task: dict[str, Any]) -> lis
     reasons: list[str] = []
     if task["phase"] > 1 and not manifest["feature"]["prd"]["agreed"]:
         reasons.append("PRD agreement is required before phase 2 or later")
+    reasons.extend(_input_reasons(manifest, task))
+    reasons.extend(_approval_reasons(manifest, task))
     for dependency_id in task["depends_on"]:
         dependency = manifest["task_by_id"][dependency_id]
         if dependency["status"] != "complete":
@@ -714,7 +1465,27 @@ def _paths_overlap(left: str, right: str) -> bool:
     )
 
 
-def _batch_conflict(left: dict[str, Any], right: dict[str, Any]) -> str | None:
+def _batch_conflict(left: dict[str, Any], right: dict[str, Any], schema_version: int) -> str | None:
+    if schema_version == SCHEMA_VERSION:
+        shared_repos = sorted(set(left["owner_repos"]).intersection(right["owner_repos"]))
+        for repo in shared_repos:
+            left_paths = [item["path"] for item in left["write_paths"] if item["repo"] == repo]
+            right_paths = [item["path"] for item in right["write_paths"] if item["repo"] == repo]
+            if not left_paths or not right_paths:
+                return (
+                    f"shared owner repo {repo} requires explicit non-empty, disjoint write_paths "
+                    f"for both {left['id']} and {right['id']}"
+                )
+            overlaps = sorted(
+                (left_path, right_path)
+                for left_path in left_paths
+                for right_path in right_paths
+                if _paths_overlap(left_path, right_path)
+            )
+            if overlaps:
+                left_path, right_path = overlaps[0]
+                return f"shared owner repo {repo} write_paths overlap ({left_path!r}, {right_path!r})"
+        return None
     if left["owner_repo"].casefold() != right["owner_repo"].casefold():
         return None
     left_paths, right_paths = left["write_paths"], right["write_paths"]
@@ -755,6 +1526,7 @@ def build_readiness(manifest: dict[str, Any], phase_filter: int | None = None) -
             "status": task["status"],
             "readiness": readiness,
             "owner_repo": task["owner_repo"],
+            **({"owner_repos": task["owner_repos"]} if manifest["schema_version"] == SCHEMA_VERSION else {}),
             "write_paths": task["write_paths"],
             "refs": task["refs"],
             "depends_on": task["depends_on"],
@@ -787,9 +1559,9 @@ def build_readiness(manifest: dict[str, Any], phase_filter: int | None = None) -
     deferred: list[dict[str, Any]] = []
     for candidate in candidates:
         conflicts = [
-            _batch_conflict(candidate, chosen)
+            _batch_conflict(candidate, chosen, manifest["schema_version"])
             for chosen in selected
-            if _batch_conflict(candidate, chosen) is not None
+            if _batch_conflict(candidate, chosen, manifest["schema_version"]) is not None
         ]
         if conflicts:
             deferred.append({"id": candidate["id"], "reasons": sorted(set(conflicts))})
@@ -820,7 +1592,7 @@ def build_readiness(manifest: dict[str, Any], phase_filter: int | None = None) -
         "next_ready_phase": ready_phases[0] if ready_phases else None,
         "ready_phases": ready_phases,
         "reference_validation": {
-            "checked": "catalog membership, declared relationship links, listed source path existence, and optional explicit anchors",
+            "checked": "catalog membership, declared relationship links, safe path declarations, and v1 explicit anchor checks",
             "prose_relationships_inferred": False,
         },
         "ready_groups": ready_groups,
@@ -886,7 +1658,7 @@ def main(argv: list[str] | None = None) -> int:
                 "task_count": len(manifest["tasks"]),
                 "reference_counts": {kind: len(manifest["catalog"][kind]) for kind in REFERENCE_TYPES},
                 "reference_validation": {
-                    "checked": "catalog membership, declared relationship links, listed source path existence, and optional explicit anchors",
+                    "checked": "catalog membership, declared relationship links, safe path declarations, and v1 explicit anchor checks",
                     "prose_relationships_inferred": False,
                 },
                 "errors": [],

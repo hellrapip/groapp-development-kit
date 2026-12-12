@@ -8,6 +8,7 @@ Buka [panduan orkestrasi](development-kit/workflow.md) untuk menyiapkan atau men
 
 - PRD baru tanpa permintaan implementasi memulai persiapan WSDEV.
 - PRD yang sudah disepakati PO dan DEV dapat memulai pekerjaan pada slice yang prasyaratnya terpenuhi.
+- Jika fitur sudah berjalan, [rekonsiliasi task JK dan handoff yang ada](development-kit/workflow.md#adopsi-record-fitur-yang-sudah-berjalan) sebelum menyiapkan task baru.
 - Fase 3 desain database dan fase 4 API payload contract dapat berjalan paralel. Rekonsiliasikan detail yang bergantung pada data sebelum menyelesaikan plan fase 5.
 - Lanjutkan hanya task/slice yang scope dan prasyaratnya terverifikasi. Jangan menganggap prototype sebagai bukti implementasi, API runtime, atau persistence.
 

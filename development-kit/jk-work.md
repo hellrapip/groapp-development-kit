@@ -8,6 +8,14 @@ Minta akses workspace dan MCP key pribadi dari pengelola JK. JK Work memakai MCP
 
 JK Work menangani task dan timer. Jika PRD disediakan lewat JK Docs, baca dengan koneksi JK Docs yang disediakan organisasi atau gunakan salinan PRD yang dibagikan PO. Gunakan ID graph dari JK Work untuk semua operasi task.
 
+## Adopsi fitur yang sudah berjalan
+
+1. Sesi utama mengambil semua halaman `search_tasks` untuk list tujuan. Simpan setiap halaman dengan penanda `truncated`, lalu gunakan `get_task` atau `get_tasks` untuk mengambil detail task yang akan dipetakan. Simpan observasi ini ke `jk-work-snapshot.local.json` di workspace fitur. Catat waktu dan sumber snapshot. Jika koneksi gagal, snapshot lama masih bisa dipakai untuk merencanakan rekonsiliasi dengan label waktu yang jelas.
+2. Cocokkan scope task aktif terhadap plan dan komentar terbaru. Jika ID lama sudah terverifikasi, masukkan ke `jk-work.local.json`. Untuk task tanpa mapping, gunakan marker `[slug/TASK-xx]` untuk mencari kandidat dan periksa detailnya. Judul mirip saja belum cukup untuk menggunakan suatu ID.
+3. Jalankan [rekonsiliasi lokal](workflow.md#adopsi-record-fitur-yang-sudah-berjalan). Tinjau mapping yang belum pasti, status berbeda, dan handoff yang hilang. Verifikasi kembali JK melalui MCP saat akan mengerjakan task. Simpan status pekerjaan di manifest dan status tracking sebagai observasi JK. Buat task baru hanya dalam eksekusi yang diotorisasi setelah target dan hasil pencarian lengkap dikonfirmasi.
+
+Snapshot lokal memakai `schema_version: 1`, `workspace_id`, `list_id`, `provenance` (`observed_at`, `source`, `freshness`), `pages` (`truncated` dan `tasks` dari tiap halaman), serta `details` dari task yang hendak dipetakan. Salin identitas dan status yang dibutuhkan untuk rekonsiliasi. `pages[].tasks` memakai hasil `search_tasks.results`. Untuk task lama tanpa marker, isi `pre_reviewed_mappings` dengan pasangan `TASK-xx → graph ID` setelah scope dan detailnya dikonfirmasi. Snapshot dan mapping lokal tetap terpisah dari definisi workflow.
+
 ## Jalankan pekerjaan dari agent
 
 - **Siapkan backlog.** “Siapkan task JK untuk scope yang disepakati dari plan fitur ini di list [tautan].” Agent memvalidasi plan, mencari task yang sudah ada, dan membuat yang masih kurang melalui MCP. Timer dimulai saat pekerjaan benar-benar dikerjakan.

@@ -89,6 +89,8 @@ Mulai hanya task yang prasyaratnya terpenuhi. Fase 3 dan fase 4 berjalan paralel
 
 Untuk permintaan eksekusi, sesi utama menjalankan [siklus JK Work](jk-work.md#siklus-yang-dijalankan-sesi-utama) dan memilih task siap dari manifest fitur. Sebelum menandai task selesai, periksa kriteria penerimaan dan gate dari repo pemilik. Komentar progres memuat model, effort, bukti, dan akumulasi token yang bisa diatribusikan ke sesi atau task.
 
+Untuk fitur yang sudah berjalan sebelum kit dipasang, mulai dari [rekonsiliasi record lama](workflow.md#adopsi-record-fitur-yang-sudah-berjalan) agar task, status, dan handoff yang sudah tercatat dapat digunakan kembali.
+
 ## Tingkat bukti UI dan kelanjutan fase
 
 Gunakan kelas bukti berikut secara konsisten:
