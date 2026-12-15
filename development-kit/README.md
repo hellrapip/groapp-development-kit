@@ -85,9 +85,49 @@ Mulai hanya task yang prasyaratnya terpenuhi. Fase 3 dan fase 4 berjalan paralel
 
 ## Task tracking (opsional)
 
-Jika workspace menghubungkan task tracker, cocokkan task berdasarkan ID, parent, scope, dan prasyarat sebelum mengubah status. Ikuti aturan tracker untuk status dan timer. Catat progres, bukti, sisa pekerjaan, blocker, dan alasan status akhir pada tracker atau handoff fitur.
+Jika workspace menghubungkan task tracker, cocokkan task berdasarkan ID, parent, scope, dan prasyarat sebelum mengubah status. Ikuti aturan tracker untuk status dan timer. Catat progres, bukti, dan alasan status akhir pada tracker atau handoff fitur.
 
 Laporkan hanya waktu dan penggunaan model yang benar-benar diekspos runtime. Jangan menebak token atau mengisi nilai nol untuk data yang tidak tersedia. Jangan mengubah task yang sudah selesai hanya untuk menambahkan laporan.
+
+### Telemetri token per sesi JK
+
+Jika workspace memakai JK Work MCP, parent menggunakan [collector `jk_usage.py`](tools/jk_usage.py) dengan Python 3.10 atau lebih baru. Collector membaca metadata counter token dari log JSONL Codex yang terverifikasi dan menghasilkan payload lokal. Parent mengirim payload lewat MCP.
+
+1. Setelah `start_session`, simpan ID workspace, task, dan sesi serta waktu mulai dari JK. Ambil checkpoint untuk thread parent dan setiap thread executor lama sebelum pekerjaan aktif. Catat ID thread aktual executor baru saat tersedia. Kaitkan setiap thread dengan task yang tepat dan hindari menghitung rentang yang sama untuk dua task.
+2. Sebelum `stop_session`, jalankan collector. Teruskan `stop_session_ai_usage` sebagai field `ai_usage` pada sesi yang sama. Jika hasilnya `null`, hilangkan field `ai_usage`. Nilai `[]` menghapus data sebelumnya. Jika cakupan hanya sebagian, kirim angka yang bisa dibuktikan dan tandai ringkasan sebagai **parsial**. Cache read dilaporkan terpisah dan sudah termasuk dalam input.
+3. Setelah timer berhenti, angka dapat dicocokkan ulang memakai `ended_at` dari JK. Jika ada tambahan yang terverifikasi dalam sesi yang sama, gunakan `edit_session` pada sesi milik sendiri dengan seluruh array usage yang benar. Simpan satu rekaman per sesi di record fitur lokal agar total task dapat dihitung tanpa penghitungan ganda.
+
+Contoh dari root workspace dengan PowerShell 7. Isi `$featurePath` dengan folder record fitur dan variabel ID dengan nilai dari JK dan Codex.
+
+```powershell
+$checkpoint = Join-Path $featurePath "jk-usage-checkpoint-$sessionId.local.json"
+$usageFile = Join-Path $featurePath "jk-usage-$sessionId.local.json"
+$parent = "parent=thread:$env:CODEX_THREAD_ID"
+$baseline = python development-kit/tools/jk_usage.py checkpoint --workspace-id $workspaceId --task-id $taskId --session-id $sessionId --participant $parent
+if ($LASTEXITCODE -eq 0) { $baseline | Set-Content -LiteralPath $checkpoint -Encoding utf8 }
+
+$through = [DateTimeOffset]::UtcNow.ToString('o')
+$usage = python development-kit/tools/jk_usage.py collect --checkpoint $checkpoint --through $through --participant $parent --participant "executor=thread:$executorThreadId" --from-start executor
+if ($LASTEXITCODE -eq 0) { $usage | Set-Content -LiteralPath $usageFile -Encoding utf8 }
+```
+
+Ulangi `--participant` untuk setiap thread yang terlibat. `--from-start` berlaku untuk transcript baru yang khusus dibuat bagi sesi JK tersebut. Jika tidak ada executor, cukup sertakan parent. Jika ID thread tidak bisa ditemukan, gunakan `ROLE=file:<path transcript yang terverifikasi>`. Collector menghitung selisih counter per model dan mengabaikan event dengan total yang sama. Request yang melintasi batas checkpoint atau timer tidak bisa dibagi. Catat batas cakupan bila hal itu memengaruhi angka. Simpan checkpoint, hasil usage, dan log runtime secara lokal.
+
+### Ringkasan per iterasi di JK
+
+Buat satu komentar per task setelah status akhir dibaca ulang. Gabungkan hasil dari beberapa layer yang mengerjakan task yang sama. Simpan identitas task, ID sesi, dan waktu di catatan tracking lokal. Selipkan pekerjaan yang tersisa, blocker, dan syarat lanjut di **Alasan status**.
+
+```text
+Status: <status awal → status akhir terkonfirmasi, atau tetap>
+Hasil: <perubahan atau pekerjaan yang selesai>
+Bukti/verifikasi: <hasil pemeriksaan dan tautan bukti>
+Alasan status: <alasan status, sisa pekerjaan, blocker, dan syarat lanjut bila ada>
+Log model: <role, model dan effort aktual, fallback bila ada>
+Token sesi: <input/output per model, sumber, dan cakupan>
+Token task kumulatif: <input/output dan cakupan, saat menutup task Completed>
+```
+
+Hitung akumulasi hanya dari angka per `session_id` unik. Jika angka tidak tersedia, tulis `tidak diekspos oleh runtime — tidak diestimasi`. Jika baru sebagian sesi atau peserta tercakup, tulis **parsial**. Jika komentar JK ditiadakan untuk suatu run, simpan ringkasan di handoff lokal.
 
 ## Tingkat bukti UI dan kelanjutan fase
 

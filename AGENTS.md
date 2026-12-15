@@ -28,3 +28,5 @@ Sebelum mengubah repo proyek, baca instruksi root dan aturan tambahan pada path 
 FE dan BE dapat berjalan paralel ketika scope dan prasyarat masing-masing siap. Fase 3 dan 4 dapat berjalan paralel; keputusan data-dependent harus direkonsiliasi sebelum task yang bergantung padanya dimulai. Gunakan komponen library, mapper, handler, migration, dan pola verifikasi yang sudah berlaku di repo pemilik.
 
 Task tracking bersifat opsional dan mengikuti integrasi yang benar-benar tersedia di workspace. Jangan mengklaim status, delegasi, verifikasi, atau telemetry yang belum dikonfirmasi.
+
+Untuk workspace yang memakai JK Work MCP, ikuti [alur telemetri token](development-kit/README.md#telemetri-token-per-sesi-jk) dan [format ringkasan JK](development-kit/README.md#ringkasan-per-iterasi-di-jk) saat menjalankan task yang terhubung. Parent mengikat thread parent dan executor ke sesi JK, menyimpan angka yang terverifikasi, dan mencatat cakupan yang belum lengkap. Simpan ID sesi dan bukti telemetri di record lokal fitur.
