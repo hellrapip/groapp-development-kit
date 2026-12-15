@@ -5,6 +5,7 @@
 **/jk-work.local.json
 **/jk-work-snapshot.local.json
 **/jk-work-sessions.local.md
+**/jk-usage-*.local.json
 __pycache__/
 development-kit/features/**
 !development-kit/features/README.md
