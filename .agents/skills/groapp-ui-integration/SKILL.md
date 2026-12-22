@@ -10,13 +10,14 @@ Use `ui-integration-lead` when available. Record decisions and evidence in the f
 ## Resolve the slice and client owner
 
 - Start client and mapping preparation from the implemented UI reference in phase 2 and the agreed contract in phase 4 for the same `REQ-xx / UI-xx / API-xx`. BE may still be implementing the endpoint. For runtime verification, use the phase 6 handoff for each required endpoint. Check method/path, target environment, auth and tenant scope, test data, and endpoint verification.
-- Read the application and client-owner repo instructions, branches, and working changes. Find the route, state/query, data mapping, repository or adapter, and client callers through local search or `codebase-memory`. If using the graph, check coverage for affected paths. Verify the source and follow the established data flow and shared component library.
+- Read the application and client-owner repo instructions, branches and working changes. Use the codebase-memory skill to find the route, state/query, data mapping, repository or adapter, and client callers. Check graph coverage and verify the source for the affected files. Consume UI components from `@pxs/lib` and follow the data flow established in the repository.
+- If the task adds, replaces, composes, or verifies a PXS component, use the configured `pxs` MCP tools for component API, props/variants, and examples. Verify the result against the installed package version, public export, and repo source; record MCP and source evidence separately from contract/runtime API evidence. If MCP is unavailable or has no relevant evidence, say so and use CBM/repo source without guessing.
 
 ## Sync the FE contract
 
-1. Locate the owner of the generated API operation via imports and package.json. Follow the application existing shared-client resolution workflow.
-2. Confirm the contract source and agreed revision match the generator source. Run the documented client sync command when the source changed or generated output is missing/stale. Follow the client-owner repository guidance.
-3. Review the generated OpenAPI snapshot and client output at locations defined by the owning repository. Verify operation, request/response types, exports, and diff. Resolve mismatches at the source before wiring the slice.
+1. Locate the owner of the generated API operation via the imports and `package.json`. In this workspace, both `lib-groapp-web-frontend` and `fe-groapp-accounting-web` define `api:sync`. If the app consumes `@groapp/lib`, follow the app's existing local or package resolution workflow for that client.
+2. Confirm the Apidog project, branch and agreed contract reference match the generator's source. Run `npm run api:sync` from the client-owner repo when the source or transformer changed or generated output is missing or stale. Follow the repository prerequisites. Reuse the [FE Apidog sync skill](../../../groapp-fe/lib-groapp-web-frontend/.codex/skills/apidog-contract-sync/SKILL.md) for repository guidance. Apidog publication follows the phase 4 decision.
+3. Review the export under `docs/openapi/generated/` and Orval output under `src/core/api/generated/` in these owners. Verify the operation, request and response types, exports, and diff. If outputs already match the agreed version, record the source and checked operation. If the export omits the endpoint or disagrees with the contract, trace the issue to the source or generator configuration and resolve it before wiring that slice. Keep generated files under generator ownership and use the generated client for calls.
 
 ## Wire and verify
 

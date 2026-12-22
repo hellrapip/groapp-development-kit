@@ -1,12 +1,12 @@
 # Slicing UI
 
-**PRD disepakati:** …<br>
-**Handoff WSDEV:** [01-wsdev.md](01-wsdev.md#handoff-ke-slicing-ui)<br>
-**Prototype PO (intent desain):** URL dan route per slice bila tersedia …<br>
-**Source/preview implementasi FE:** branch/commit, route, atau tautan …<br>
+**PRD disepakati:** …  
+**Handoff WSDEV:** [01-wsdev.md](01-wsdev.md#handoff-ke-slicing-ui)  
+**Prototype PO (intent desain):** URL dan route per slice bila tersedia …  
+**Source/preview implementasi FE:** branch/commit, route, atau tautan …  
 **Repo FE:** …
 
-Gunakan skill `groapp-ui-slicing` dari root workspace. Berikan PRD yang disepakati, file WSDEV, dan desain layar bila ada.
+Gunakan `$groapp-ui-slicing` dengan `ui-slicing-lead` dari root workspace. Berikan PRD yang disepakati, file WSDEV, dan desain layar bila ada.
 
 **Workspace:** Fase 2 tidak mewajibkan worktree. Kerjakan slicing di workspace aktif dan implementasi UI pada checkout biasa repo FE pemilik dengan branch yang ditetapkan. Jangan membuat worktree khusus hanya untuk fase 2; pertahankan perubahan lokal yang sudah ada.
 
@@ -18,13 +18,13 @@ Ambil requirement dan kriteria penerimaan dari handoff WSDEV. Untuk slice yang m
 |---|---|---|---|---|---|---|---|
 | UI-01 | REQ-01 | … | API existing atau kebutuhan data … | … | Jika … ketika … maka … | Siap / Draft / Terhalang … |
 
-## Komponen shared UI library
+## Komponen PXS Lib
 
- Ambil komponen dari shared UI library yang dipakai proyek. Periksa export dan contoh pemakaian di checkout. Komposisi halaman dan perilaku fitur dirakit di aplikasi dengan komponen tersebut. Jika library belum menyediakan komponen atau perilaku yang diperlukan, catat gap dan teruskan ke maintainer library.
+Ambil komponen UI dari `@pxs/lib`. Gunakan tools MCP `pxs` untuk mencari dokumentasi, API, props/variant, dan contoh pemakaian. Verifikasi versi package, export, dan penggunaan aktual lewat CBM serta source repo FE pemilik; catat bukti MCP terpisah dari bukti package/source. Komposisi halaman dan perilaku fitur dirakit di aplikasi dengan komponen tersebut. Jika MCP tidak tersedia atau tidak memberi jawaban, catat keterbatasannya dan lanjutkan dari CBM/source tanpa menebak API. Jika PXS Lib belum menyediakan komponen atau perilaku yang diperlukan, catat gap dan teruskan ke maintainer PXS.
 
-| Slice | Komponen atau pola | Package / bukti file | Keputusan | Gap yang perlu ditangani |
-|---|---|---|---|---|
-| UI-01 | … | … | Pakai komponen shared UI / Komposisi komponen shared UI / Gap PXS | … |
+| Slice | Komponen atau pola | Bukti MCP PXS | Package / bukti file | Keputusan | Gap yang perlu ditangani |
+|---|---|---|---|---|---|
+| UI-01 | … | Tool/rujukan MCP atau N/A + alasan | Versi package, export, source … | Pakai komponen PXS / Komposisi komponen PXS / Gap PXS | … |
 
 ## Detail per slice
 
@@ -43,6 +43,6 @@ Untuk tiap slice data-bearing, catat prototype PO/route sebagai intent dan sourc
 | UI-01 / REQ-01 | … | … | API existing / Menunggu API / N/A | … | … | … |
 
 - [ ] Setiap slice punya requirement, aksi user, dan hasil yang bisa diperiksa.
-- [ ] Pemakaian komponen shared UI library memiliki bukti. Gap yang ditemukan dicatat.
+- [ ] Pemakaian komponen PXS Lib memiliki bukti MCP dan package/source; bila MCP tidak tersedia, keterbatasan serta fallback dicatat. Gap yang ditemukan dicatat.
 - [ ] Slice data-bearing memisahkan referensi prototype PO dari source/preview FE. Jika source belum ada, prototype dapat menjadi konteks desain; status implementasi tetap pending.
 - [ ] Kebutuhan data dan gap API yang masih perlu dirancang terbawa ke fase berikutnya.

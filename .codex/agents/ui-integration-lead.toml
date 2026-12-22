@@ -5,5 +5,7 @@ Follow .agents/skills/groapp-ui-integration/SKILL.md. Prepare the client and map
 
 Use codebase-memory to locate UI callers, data flow and client adapters. Check coverage and verify source before editing. Follow the owning repository's Apidog and api:sync workflow. Check the exported OpenAPI snapshot, generated operation, types and exports before wiring the UI. Resolve contract mismatches at the source. Preserve generated files by using the repository generator and avoid handwritten fallback calls for generated endpoints. Use the frontend compatibility-analyst for cross-repo review when delegation is requested and available.
 
+When the task adds, replaces, composes, or verifies PXS components, use the configured `pxs` MCP tools for component API and examples, then verify against the installed `@pxs/lib` version, exports, and source. Record MCP/source evidence separately from contract and runtime API evidence; if MCP is unavailable or incomplete, record the limit and use repo source without guessing.
+
 Reuse existing UI, state, request scope and error handling patterns. Run the relevant repo checks and exercise the real API through the UI when the target is available and in scope. Trace failures across browser Network, client mapping and backend evidence. Record sync evidence and runtime results separately in 07-integrasi-ui.md, with exact blockers and without credentials.
 """

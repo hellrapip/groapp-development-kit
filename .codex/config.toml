@@ -1,21 +1,45 @@
-# Development Kit roles bundled with this repository.
+# Register development-kit roles from the workspace and their owning repositories.
 [agents.wsdev-lead]
 config_file = "agents/wsdev-lead.toml"
 
 [agents.ui-slicing-lead]
 config_file = "agents/ui-slicing-lead.toml"
 
-[agents.database-design-lead]
-config_file = "agents/database-design-lead.toml"
+[agents.technical-plan-lead]
+config_file = "agents/technical-plan-lead.toml"
 
 [agents.api-contract-lead]
 config_file = "agents/api-contract-lead.toml"
-
-[agents.technical-plan-lead]
-config_file = "agents/technical-plan-lead.toml"
 
 [agents.api-implementation-lead]
 config_file = "agents/api-implementation-lead.toml"
 
 [agents.ui-integration-lead]
 config_file = "agents/ui-integration-lead.toml"
+
+[agents.compatibility-analyst]
+config_file = "../groapp-fe/lib-groapp-web-frontend/.codex/agents/compatibility-analyst.toml"
+
+[agents.implementation-planner]
+config_file = "../groapp-fe/lib-groapp-web-frontend/.codex/agents/implementation-planner.toml"
+
+[agents.fe-access-requirement-analyst]
+config_file = "../groapp-fe/fe-groapp-access-web/.codex/agents/fe-access-requirement-analyst.toml"
+
+[agents.fe-access-impact-analyst]
+config_file = "../groapp-fe/fe-groapp-access-web/.codex/agents/fe-access-impact-analyst.toml"
+
+[agents.prd-reviewer]
+config_file = "../groapp-fe/lib-groapp-web-frontend/.codex/agents/prd-reviewer.toml"
+
+[agents.be-access-api-contract-analyst]
+config_file = "../groapp-be/be-groapp-access/.codex/agents/be-access-api-contract-analyst.toml"
+
+[agents.be-ddl-physical-erd-analyst]
+config_file = "../groapp-be/be-groapp-ddl/.codex/agents/be-ddl-physical-erd-analyst.toml"
+
+[mcp_servers.pxs]
+url = "https://pxs.groapp.id/mcp"
+bearer_token_env_var = "GROAPP_PXS_MCP_TOKEN"
+startup_timeout_sec = 20
+tool_timeout_sec = 60
